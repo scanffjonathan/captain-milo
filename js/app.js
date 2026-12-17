@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import * as sound from './sound.js';
 import { LETTERS, SKILLS, GADGETS, EPISODES, ATELIERS, RULES, notionLabel } from './content.js';
-import { buildSession, recordActivity, currentEpisode, puzzleComplete, finishEpisode, setNotionState, ateliersFor, today } from './engine.js';
+import { buildSession, recordActivity, currentEpisode, puzzleComplete, finishEpisode, setNotionState, ateliersFor, today, shuffle } from './engine.js';
 import { runActivity } from './ateliers.js';
 import { miloSVG, gadgetIconSVG, sceneSVG } from './art.js';
 
@@ -56,6 +56,36 @@ function puzzleSVG(p, { highlight = 0, episode = null, pieces = null } = {}) {
   return `<svg class="puzzle" viewBox="0 0 ${PW} ${PH}" xmlns="http://www.w3.org/2000/svg">${img}${covers}<g stroke="#fff" stroke-width="3">${grid}</g><rect x="1.5" y="1.5" width="${PW - 3}" height="${PH - 3}" fill="none" stroke="#2b2b2b" stroke-width="3" rx="6"/></svg>`;
 }
 
+function puzzleImageInner(ep) {
+  return ep.puzzleImage
+    ? `<image href="${esc(ep.puzzleImage)}" x="0" y="0" width="${PW}" height="${PH}" preserveAspectRatio="xMidYMid slice"/>`
+    : sceneSVG(ep.scene).replace(/^<svg[^>]*>/, `<svg x="0" y="0" width="${PW}" height="${PH}" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">`);
+}
+
+// Une pièce du puzzle (case i, de 0 à 11).
+function tileSVG(ep, i) {
+  const x = (i % 4) * CW, y = Math.floor(i / 4) * CH;
+  return `<svg class="tile-img" viewBox="${x} ${y} ${CW} ${CH}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">${puzzleImageInner(ep)}<rect x="${x + 1}" y="${y + 1}" width="${CW - 2}" height="${CH - 2}" fill="none" stroke="#fff" stroke-width="3"/></svg>`;
+}
+
+// Boîte à pièces : les pièces gagnées, pas encore assemblées.
+function piecesBoxHTML(p, highlight = 0) {
+  const ep = currentEpisode(p);
+  if (!ep) return '';
+  const rot = [-6, 4, -3, 7, -5, 3, 6, -4, 2, -7, 5, -2];
+  let html = '';
+  for (let k = 0; k < 12; k++) {
+    const i = PIECE_ORDER[k];
+    if (k < p.pieces) {
+      const isNew = k >= p.pieces - highlight;
+      html += `<div class="box-tile ${isNew ? 'new' : ''}" style="--r:${rot[k]}deg;${isNew ? `animation-delay:${0.5 * (k - (p.pieces - highlight))}s` : ''}">${tileSVG(ep, i)}</div>`;
+    } else {
+      html += `<div class="box-tile empty">?</div>`;
+    }
+  }
+  return `<div class="pieces-box">${html}</div>`;
+}
+
 // ---------- Choix du profil ----------
 function screenProfiles() {
   sound.stopMusic();
@@ -96,10 +126,10 @@ function screenHome() {
       </div>
       <div class="home-right">
         ${ep ? `<h2>Mission : ${esc(ep.title)}</h2>
-          <button class="puzzle-btn">${puzzleSVG(p)}</button>
+          <button class="puzzle-btn">${piecesBoxHTML(p)}</button>
           <div class="pieces-count">${p.pieces} / ${RULES.puzzlePieces} pièces</div>`
           : `<h2>Toutes les missions sont réussies !</h2><p class="soon">La prochaine mission arrive bientôt.</p>`}
-        <button class="btn big go">Mission du jour</button>
+        <button class="btn big go">${ep && puzzleComplete(p) ? 'Assemble le puzzle !' : 'Mission du jour'}</button>
       </div>
     </div>
   </div>`;
@@ -111,6 +141,7 @@ function screenHome() {
   if (pb) pb.onclick = () => screenPuzzles();
   app.querySelector('.go').onclick = () => {
     sound.unlock();
+    if (ep && puzzleComplete(p)) return screenAssemble();
     if (ep && !p.introSeen) return screenIntro(() => startSession());
     startSession();
   };
@@ -188,20 +219,113 @@ function screenRewards() {
     <h1>Récompenses</h1>
     <div class="rewards-main">
       <div class="rw-puzzle">
-        ${ep ? puzzleSVG(p, { highlight: newPieces }) : ''}
+        ${ep ? piecesBoxHTML(p, newPieces) : ''}
         <p>${newPieces > 0 ? `${newPieces} nouvelle${newPieces > 1 ? 's' : ''} pièce${newPieces > 1 ? 's' : ''} !` : 'Pas de nouvelle pièce cette fois : on réessaie demain !'}</p>
       </div>
       ${newGadgets.length ? `<div class="rw-gadgets"><h2>Nouveau gadget !</h2>
         <div class="gadget-row">${newGadgets.map(g => `<div class="gadget-card new">${gadgetIconSVG(g.id)}<span>${esc(g.label)}</span></div>`).join('')}</div>
         ${miloSVG(p.equipped, 'milo small')}</div>` : ''}
     </div>
-    <button class="btn big go">${ep && puzzleComplete(p) ? 'Mission accomplie !' : 'Retour à l\u2019accueil'}</button>
+    <button class="btn big go">${ep && puzzleComplete(p) ? 'Assemble le puzzle !' : 'Retour à l\u2019accueil'}</button>
   </div>`;
   if (newGadgets.length) setTimeout(() => sound.gadget(), 2200);
   app.querySelector('.go').onclick = () => {
-    if (ep && puzzleComplete(p)) screenVictory();
+    if (ep && puzzleComplete(p)) screenAssemble();
     else screenHome();
   };
+}
+
+// ---------- Assemblage du puzzle (glisser-déposer) ----------
+function screenAssemble() {
+  const p = P();
+  const ep = currentEpisode(p);
+  sound.stopMusic();
+  const order = shuffle([...Array(12).keys()]);
+  app.innerHTML = `<div class="screen assemble">
+    <div class="consigne"><span class="tag">Parent</span> Il fait glisser chaque pièce à sa place dans le cadre. Une pièce bien placée se fixe.</div>
+    <div class="assemble-area">
+      <div class="board">
+        <svg class="ghost" viewBox="0 0 ${PW} ${PH}" preserveAspectRatio="none">${puzzleImageInner(ep)}</svg>
+        ${[...Array(12).keys()].map(i => `<div class="cell" data-i="${i}"></div>`).join('')}
+      </div>
+      <div class="tray">${order.map(() => '<div class="slot"></div>').join('')}</div>
+      ${order.map((i, k) => `<div class="piece" data-i="${i}" data-k="${k}">${tileSVG(ep, i)}</div>`).join('')}
+    </div>
+  </div>`;
+  const area = app.querySelector('.assemble-area');
+  const board = app.querySelector('.board');
+  const slots = [...app.querySelectorAll('.slot')];
+  const cells = [...app.querySelectorAll('.cell')];
+  const pieces = [...app.querySelectorAll('.piece')];
+  let placed = 0;
+
+  function rel(el) {
+    const a = area.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { left: r.left - a.left, top: r.top - a.top, width: r.width, height: r.height };
+  }
+  function moveTo(piece, el, animate) {
+    const r = rel(el);
+    piece.style.transition = animate ? 'left 0.25s, top 0.25s' : 'none';
+    Object.assign(piece.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  }
+  function layout() {
+    pieces.forEach(pc => moveTo(pc, pc.classList.contains('placed') ? cells[pc.dataset.i] : slots[pc.dataset.k], false));
+  }
+  layout();
+  window.addEventListener('resize', layout, { once: true });
+
+  pieces.forEach(pc => {
+    pc.addEventListener('pointerdown', e => {
+      if (pc.classList.contains('placed')) return;
+      e.preventDefault();
+      pc.setPointerCapture(e.pointerId);
+      const start = rel(pc);
+      const a = area.getBoundingClientRect();
+      const dx = e.clientX - a.left - start.left, dy = e.clientY - a.top - start.top;
+      // Pendant le glissement, la pièce prend la taille d'une case du cadre.
+      const c = rel(cells[0]);
+      pc.style.transition = 'width 0.15s, height 0.15s';
+      pc.style.width = c.width + 'px';
+      pc.style.height = c.height + 'px';
+      pc.classList.add('dragging');
+      const kx = c.width / start.width, ky = c.height / start.height;
+      const move = ev => {
+        pc.style.left = (ev.clientX - a.left - dx * kx) + 'px';
+        pc.style.top = (ev.clientY - a.top - dy * ky) + 'px';
+      };
+      const up = ev => {
+        pc.removeEventListener('pointermove', move);
+        pc.removeEventListener('pointerup', up);
+        pc.removeEventListener('pointercancel', up);
+        pc.classList.remove('dragging');
+        // Case visée = celle sous le centre de la pièce
+        const r = pc.getBoundingClientRect();
+        const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        const target = cells.find(cell => {
+          const b = cell.getBoundingClientRect();
+          return cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom;
+        });
+        if (target && target.dataset.i === pc.dataset.i) {
+          pc.classList.add('placed');
+          moveTo(pc, target, true);
+          sound.success();
+          placed++;
+          if (placed === 12) finish();
+        } else {
+          if (target) sound.tap();
+          moveTo(pc, slots[pc.dataset.k], true);
+        }
+      };
+      pc.addEventListener('pointermove', move);
+      pc.addEventListener('pointerup', up);
+      pc.addEventListener('pointercancel', up);
+    });
+  });
+
+  function finish() {
+    board.classList.add('complete');
+    setTimeout(() => screenVictory(), 1400);
+  }
 }
 
 function screenVictory() {
@@ -253,7 +377,7 @@ function screenPuzzles() {
   app.innerHTML = `<div class="screen puzzles">
     <div class="topbar"><button class="btn-small back">Retour</button><h2>Mes puzzles</h2></div>
     <div class="puzzles-main">
-      ${currentEpisode(p) ? `<div class="puzzle-big">${puzzleSVG(p)}<p>${esc(currentEpisode(p).title)} : ${p.pieces} / 12</p></div>` : ''}
+      ${currentEpisode(p) ? `<div class="puzzle-big">${piecesBoxHTML(p)}<p>${esc(currentEpisode(p).title)} : ${p.pieces} / 12 pièces</p></div>` : ''}
       ${done.length ? `<div class="gallery">${done.map(e => `<div>${puzzleSVG(p, { episode: e, pieces: 12 })}<p>${esc(e.title)}</p></div>`).join('')}</div>` : ''}
     </div>
   </div>`;

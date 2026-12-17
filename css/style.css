@@ -175,3 +175,28 @@ td.actions .btn-small { font-size: 1.7vh; padding: 0.3em 0.6em; }
   #rotate { display: flex; position: fixed; inset: 0; background: var(--teal); color: #fff; align-items: center; justify-content: center;
     font-size: 6vw; font-weight: 700; z-index: 10; }
 }
+
+/* Boîte à pièces */
+.pieces-box { display: grid; grid-template-columns: repeat(6, 14vh); grid-auto-rows: 12.4vh; gap: 1.6vh; padding: 2vh; background: #c98f52;
+  border: 4px solid var(--ink); border-radius: 22px; box-shadow: inset 0 0 0 6px #b07a40; }
+.box-tile { transform: rotate(var(--r, 0deg)); border-radius: 6px; overflow: hidden; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+.box-tile .tile-img { width: 100%; height: 100%; display: block; }
+.box-tile.empty { background: rgba(255,255,255,0.25); border: 3px dashed rgba(255,255,255,0.7); box-shadow: none; transform: none;
+  display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,0.8); font-size: 5vh; font-weight: 700; }
+.box-tile.new { animation: drop-in 0.7s both; }
+@keyframes drop-in { from { opacity: 0; transform: translateY(-20vh) rotate(0deg) scale(1.6); } to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
+
+/* Assemblage */
+.assemble { gap: 1.5vh; }
+.assemble-area { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; gap: 4vw; }
+.board { position: relative; width: 87vh; height: 58vh; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr);
+  border: 4px solid var(--ink); border-radius: 10px; background: #fff; }
+.board .ghost { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.18; }
+.board .cell { position: relative; border: 1px dashed #9aa3b5; }
+.board.complete { animation: pop 0.6s; box-shadow: 0 0 0 8px #ffd43b; }
+.tray { display: grid; grid-template-columns: repeat(3, 17vh); grid-auto-rows: 15.1vh; gap: 1.4vh; }
+.tray .slot { border-radius: 8px; background: #dbe4e3; }
+.piece { position: absolute; touch-action: none; z-index: 1; border-radius: 4px; box-shadow: 0 3px 0 rgba(0,0,0,0.3); cursor: grab; }
+.piece .tile-img { width: 100%; height: 100%; display: block; pointer-events: none; }
+.piece.dragging { z-index: 5; box-shadow: 0 10px 20px rgba(0,0,0,0.4); }
+.piece.placed { z-index: 0; box-shadow: none; border-radius: 0; cursor: default; }
