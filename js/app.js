@@ -1,7 +1,7 @@
 // Écrans de l'application.
 import * as store from './store.js';
 import * as sound from './sound.js';
-import { GADGETS, EPISODES, ATELIERS, RULES, notionLabel, allNotionIds } from './content.js';
+import { GADGETS, EPISODES, ATELIERS, RULES, LEVELS, notionLabel, allNotionIds, letterById } from './content.js';
 import { buildSession, recordActivity, currentEpisode, puzzleComplete, finishEpisode, setNotionState, ateliersFor, today, shuffle } from './engine.js';
 import { runActivity } from './ateliers.js';
 import { miloSVG, gadgetIconSVG, sceneSVG } from './art.js';
@@ -439,7 +439,7 @@ function exportAge() {
 
 function parentBody(p, persisted) {
   if (parentTab === 'notions') {
-    const rows = allNotionIds().map(id => {
+    const rows = allNotionIds().filter(id => !(p.level === 'lecture' && letterById(id))).map(id => {
       const n = p.notions[id] || { state: 'jamais', wins: [] };
       const ans = p.answers.filter(a => a.n === id);
       const rate = ans.length ? Math.round(100 * ans.filter(a => a.ok).length / ans.length) : null;
@@ -464,7 +464,7 @@ function parentBody(p, persisted) {
     </tbody></table>`;
   }
   if (parentTab === 'exercices') {
-    const seen = allNotionIds().filter(id => p.notions[id] && p.notions[id].state !== 'jamais');
+    const seen = allNotionIds().filter(id => !(p.level === 'lecture' && letterById(id))).filter(id => p.notions[id] && p.notions[id].state !== 'jamais');
     return `<p class="help">Relancez n\u2019importe quel exercice déjà vu. Le résultat compte pour le suivi, mais ne donne pas de pièce de puzzle.</p>
       ${seen.length ? `<div class="replay-grid">${seen.map(id => `<div class="replay-row"><b>${esc(notionLabel(id))}</b>${ateliersFor(id).map(a => `<button class="btn-small replay" data-id="${id}" data-a="${a}">${esc(ATELIERS[a].label)}</button>`).join('')}</div>`).join('')}</div>` : '<p class="help">Aucun exercice vu pour l\u2019instant.</p>'}`;
   }
@@ -486,7 +486,10 @@ function parentBody(p, persisted) {
       <label class="btn-secondary import">Restaurer une sauvegarde<input type="file" accept="application/json,.json" hidden></label>
     </section>
     <section><h3>Profils</h3>
-      ${store.get().profiles.map(x => `<div class="profile-edit"><input type="text" value="${esc(x.name)}" data-id="${x.id}" maxlength="20"><button class="btn-small rename" data-id="${x.id}">Renommer</button><button class="btn-small danger reset" data-id="${x.id}">Effacer les progrès</button></div>`).join('')}
+      ${store.get().profiles.map(x => `<div class="profile-edit"><input type="text" value="${esc(x.name)}" data-id="${x.id}" maxlength="20"><button class="btn-small rename" data-id="${x.id}">Renommer</button>
+        <select class="level-select" data-id="${x.id}">${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${x.level === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
+        <button class="btn-small danger reset" data-id="${x.id}">Effacer les progrès</button></div>`).join('')}
+      <p class="help">Niveau « Apprentissage de la lecture » : toutes les lettres sont considérées comme sues ; les séances portent sur les syllabes, la lecture et l\u2019écriture de mots. Niveau « Découverte des lettres » : sons des lettres, premier son des mots, position du son.</p>
     </section>
     <section><h3>Installer sur la tablette</h3>
       <p>Dans Chrome : menu (trois points) puis « Ajouter à l\u2019écran d\u2019accueil » ou « Installer l\u2019application ». L\u2019appli s\u2019ouvre ensuite en plein écran et fonctionne sans Internet.</p>
@@ -552,6 +555,12 @@ function bindParent(p) {
     const input = app.querySelector(`input[data-id="${b.dataset.id}"]`);
     const x = store.get().profiles.find(pp => pp.id === b.dataset.id);
     x.name = input.value.trim() || x.name;
+    persist();
+    screenParent();
+  });
+  app.querySelectorAll('.level-select').forEach(sel => sel.onchange = () => {
+    const x = store.get().profiles.find(pp => pp.id === sel.dataset.id);
+    x.level = sel.value;
     persist();
     screenParent();
   });

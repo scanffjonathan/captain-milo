@@ -126,6 +126,46 @@ export const READ_WORDS = {
   sofa: ['s', 'o', 'f', 'a'], tutu: ['t', 'u', 't', 'u'], cafe: ['c', 'a', 'f', 'é'],
 };
 
+// Mots à lire sans image (lecture et écriture) : sons simples uniquement, lettres muettes comprises.
+const TEXT_WORDS = {
+  ami: 'a m i', papa: 'p a p a', lama: 'l a m a', lavabo: 'l a v a b o', malade: 'm a l a d e', salade: 's a l a d e',
+  pirate: 'p i r a t e', numéro: 'n u m é r o', judo: 'j u d o', purée: 'p u r é e', idée: 'i d é e', été: 'é t é',
+  bébé: 'b é b é', dodo: 'd o d o', midi: 'm i d i', samedi: 's a m e d i', animal: 'a n i m a l', canapé: 'c a n a p é',
+  cabane: 'c a b a n e', tapis: 't a p i s', rire: 'r i r e', lire: 'l i r e', mur: 'm u r', sac: 's a c',
+  rame: 'r a m e', chat: 'ch a t', chocolat: 'ch o c o l a t', cheval: 'ch e v a l', niche: 'n i ch e', vache: 'v a ch e',
+  biche: 'b i ch e', ruche: 'r u ch e', cheminée: 'ch e m i n é e', salami: 's a l a m i', joli: 'j o l i', polo: 'p o l o',
+  farine: 'f a r i n e', fumée: 'f u m é e', parole: 'p a r o l e', tortue: 't o r t u e', porte: 'p o r t e', carte: 'c a r t e',
+  sirop: 's i r o p', robe: 'r o b e', bol: 'b o l', vol: 'v o l', sol: 's o l', mardi: 'm a r d i', lundi: 'l u n d i',
+  tirelire: 't i r e l i r e', limonade: 'l i m o n a d e', domino: 'd o m i n o', mule: 'm u l e', pilote: 'p i l o t e',
+  tomate: 't o m a t e', moto: 'm o t o', vélo: 'v é l o', radio: 'r a d i o', lune: 'l u n e', café: 'c a f é', sofa: 's o f a',
+};
+// Toutes les lectures possibles : { key, label, g (lettres), pic (clé de dessin ou null) }
+export const ALL_READ = (() => {
+  const out = {};
+  for (const [w, g] of Object.entries(READ_WORDS)) out[w] = { key: w, label: WORDS[w].label, g, pic: w };
+  for (const [label, g] of Object.entries(TEXT_WORDS)) {
+    const pic = Object.keys(WORDS).find(k => WORDS[k].label === label) || null;
+    const key = pic || label;
+    if (!out[key]) out[key] = { key, label, g: g.split(' '), pic };
+  }
+  return out;
+})();
+
+// Repérage du son : mots illustrés où la lettre s'entend une seule fois, avec sa position (début, milieu, fin).
+const SILENT_END = ['e', 't', 'd'];
+export function positionsFor(letterId) {
+  const out = [];
+  for (const [w, g] of Object.entries(READ_WORDS)) {
+    let last = g.length - 1;
+    if (g.length > 2 && SILENT_END.includes(g[last])) last--;
+    const idx = g.map((x, i) => (x === letterId && i <= last ? i : -1)).filter(i => i >= 0);
+    if (idx.length !== 1) continue;
+    const i = idx[0];
+    out.push({ word: w, pos: i === 0 ? 'debut' : i === last ? 'fin' : 'milieu' });
+  }
+  return out;
+}
+
 // Syllabes : une notion par consonne (ma, mi, mo...). Débloquée quand la consonne a été vue.
 const SYL_CONS = ['m', 'l', 's', 'f', 'r', 'n', 'v', 'ch', 'j', 'z', 'p', 't', 'b', 'd', 'c', 'g'];
 const SYL_VOWELS = ['a', 'i', 'o', 'u', 'é', 'e'];
@@ -140,6 +180,7 @@ export const SYLLABLES = SYL_CONS.map(c => ({
 export const SKILLS = [
   { id: 'syllabes', label: 'Compter les syllabes' },
   { id: 'lecture', label: 'Lire des mots' },
+  { id: 'ecriture', label: 'Écrire des mots' },
 ];
 
 // Les 6 ateliers de la V1.
@@ -153,6 +194,8 @@ export const ATELIERS = {
   entendsSyl: { label: 'Entends la syllabe', needsWords: false },
   fabrique: { label: 'Fabrique la syllabe', needsWords: false },
   lisMot: { label: 'Lis le mot', needsWords: false },
+  position: { label: 'Où est le son ?', needsWords: true },
+  ecris: { label: 'Écris le mot', needsWords: false },
 }; // « trouve » reste listé pour l'historique, il n'est plus proposé.
 
 // Épisodes. puzzleImage : chemin d'une image (ChatGPT) ; si absente, le dessin vectoriel est utilisé.
@@ -220,9 +263,16 @@ export const GADGETS = [
   { id: 'cape-noire', label: 'Cape noire', slot: 'dos', kind: 'cape', color: '#2b2d3a' },
   { id: 'bandana-noir', label: 'Bandana noir', slot: 'tete', kind: 'bandana', color: '#2b2d3a' },
   { id: 'cos-marron', label: 'Costume marron', slot: 'costume', color: '#8b5a2b' },
+  { id: 'cape-rose', label: 'Cape rose', slot: 'dos', kind: 'cape', color: '#e8649a' },
 ];
 
 // Réglages pédagogiques.
+// Niveaux d'un profil.
+export const LEVELS = {
+  lettres: 'Découverte des lettres',
+  lecture: 'Apprentissage de la lecture (lettres déjà connues)',
+};
+
 export const RULES = {
   activitiesPerSession: 5,
   questionsPerActivity: 6,

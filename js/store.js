@@ -4,10 +4,11 @@ import { allNotionIds } from './content.js';
 const KEY = 'captain-milo-v1';
 const VERSION = 1;
 
-function newProfile(id, name) {
+function newProfile(id, name, level = 'lecture') {
   return {
     id,
     name,
+    level,              // 'lecture' ou 'lettres'
     notions: {},        // id -> { state, wins: [dates], lastSeen, due, step }
     answers: [],        // { d, n, a, ok, tries }
     sessions: [],       // { d, activities: [{ n, a, score, review }] }
@@ -23,7 +24,7 @@ function newProfile(id, name) {
 function defaultState() {
   return {
     version: VERSION,
-    profiles: [newProfile('p1', 'Enfant 1'), newProfile('p2', 'Enfant 2')],
+    profiles: [newProfile('p1', 'Enfant 1', 'lecture'), newProfile('p2', 'Enfant 2', 'lettres')],
     current: null,
     muted: false,
     lastExport: null,
@@ -48,7 +49,7 @@ function migrate(s) {
   if (!s || !Array.isArray(s.profiles)) return defaultState();
   const base = defaultState();
   const out = { ...base, ...s };
-  out.profiles = s.profiles.map((p, i) => ({ ...newProfile(p.id || `p${i + 1}`, p.name || `Enfant ${i + 1}`), ...p }));
+  out.profiles = s.profiles.map((p, i) => ({ ...newProfile(p.id || `p${i + 1}`, p.name || `Enfant ${i + 1}`, i === 0 ? 'lecture' : 'lettres'), ...p }));
   return out;
 }
 
@@ -114,7 +115,7 @@ export function importText(text) {
 export function resetProfile(id) {
   const i = state.profiles.findIndex(p => p.id === id);
   if (i >= 0) {
-    state.profiles[i] = newProfile(id, state.profiles[i].name);
+    state.profiles[i] = newProfile(id, state.profiles[i].name, state.profiles[i].level);
     save();
   }
 }

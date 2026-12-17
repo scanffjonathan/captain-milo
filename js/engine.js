@@ -1,5 +1,5 @@
 // Moteur : composition des séances, suivi des notions, révisions espacées, récompenses.
-import { LETTERS, SKILLS, WORDS, ATELIERS, GADGETS, RULES, EPISODES, LOOKALIKES, SYLLABLES, READ_WORDS, letterById, sylById } from './content.js';
+import { LETTERS, SKILLS, WORDS, ATELIERS, GADGETS, RULES, EPISODES, LOOKALIKES, SYLLABLES, READ_WORDS, letterById, sylById, positionsFor, ALL_READ } from './content.js';
 import { notion } from './store.js';
 
 export function today(offsetDays = 0) {
@@ -25,14 +25,15 @@ export function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; 
 export function ateliersFor(notionId) {
   if (notionId === 'syllabes') return ['syllabes'];
   if (notionId === 'lecture') return ['lisMot'];
+  if (notionId === 'ecriture') return ['ecris'];
   if (sylById(notionId)) return ['entendsSyl', 'fabrique'];
   const l = letterById(notionId);
   if (!l) return [];
-  // « Trouve la lettre » (simple comparaison de formes) est retiré : trop facile à 5 ans.
-  const list = [];
-  if (notionId !== 'h') list.push('son');
-  list.push('majmin');
+  // Retirés : « Trouve la lettre » (comparaison de formes) et « Majuscule et minuscule » (déjà su à 5 ans).
+  if (notionId === 'h') return ['majmin']; // le h ne fait pas de son
+  const list = ['son'];
   if (l.words.length) list.push('imageLettre', 'lettreImage');
+  if (positionsFor(notionId).length) list.push('position');
   return list;
 }
 
@@ -52,7 +53,8 @@ export function focusNotions(p) {
   return out;
 }
 
-const stateOf = (p, id) => (p.notions[id] || {}).state || 'jamais';
+// Au niveau « lecture », toutes les lettres sont considérées comme acquises.
+const stateOf = (p, id) => (p.level === 'lecture' && letterById(id) ? 'acquise' : (p.notions[id] || {}).state || 'jamais');
 const isNew = (p, id) => ['jamais', 'encours'].includes(stateOf(p, id));
 
 // Syllabes : débloquées quand la consonne a été vue et qu'au moins 3 voyelles ont été vues.
@@ -70,17 +72,18 @@ export function sylFocus(p) {
 
 // Mots lisibles : toutes leurs lettres ont été vues.
 export function readableWords(p) {
-  return Object.keys(READ_WORDS).filter(w => READ_WORDS[w].every(l => stateOf(p, l) !== 'jamais'));
+  return Object.keys(ALL_READ).filter(w => ALL_READ[w].g.every(l => stateOf(p, l) !== 'jamais'));
 }
 export function lectureUnlocked(p) { return readableWords(p).length >= 4; }
 
-function allTracked() {
-  return [...LETTERS.map(l => l.id), ...SYLLABLES.map(s => s.id), ...SKILLS.map(s => s.id)];
+function allTracked(p) {
+  const letters = p && p.level === 'lecture' ? [] : LETTERS.map(l => l.id);
+  return [...letters, ...SYLLABLES.map(s => s.id), ...SKILLS.map(s => s.id).filter(id => id !== 'syllabes')];
 }
 
 function reviewCandidates(p, exclude) {
   const t = today();
-  const ids = allTracked().filter(id => !exclude.includes(id));
+  const ids = allTracked(p).filter(id => !exclude.includes(id));
   const due = ids.filter(id => {
     const n = p.notions[id];
     if (!n) return false;
@@ -115,11 +118,13 @@ function dueSkill(p, id) {
 // Compose une séance : ~70 % de nouveau (lettres, syllabes, mots), ~30 % de révisions.
 export function buildSession(p) {
   const total = RULES.activitiesPerSession;
-  const letters = focusNotions(p);
+  const letters = p.level === 'lecture' ? [] : focusNotions(p);
   const syls = sylFocus(p);
   const lecture = lectureUnlocked(p) && dueSkill(p, 'lecture');
-  const count = dueSkill(p, 'syllabes');
-  const newIds = [...letters, ...syls, 'syllabes', 'lecture'];
+  const ecriture = lectureUnlocked(p) && dueSkill(p, 'ecriture');
+  // Compter les syllabes : oral de maternelle, retiré des séances (conservé pour l'enfant 2).
+  const count = false;
+  const newIds = [...letters, ...syls, 'syllabes', 'lecture', 'ecriture'];
 
   const { due, others } = reviewCandidates(p, newIds);
   let nbReview = Math.min(Math.round(total * RULES.reviewShare), due.length + others.length);
@@ -128,8 +133,9 @@ export function buildSession(p) {
 
   // Le nouveau, à tour de rôle : syllabes en priorité, puis mots, lettres, comptage.
   const lanes = [];
-  if (syls.length) lanes.push({ ids: syls, max: 2 });
+  if (syls.length) lanes.push({ ids: syls, max: p.level === 'lecture' ? 3 : 2 });
   if (lecture) lanes.push({ ids: ['lecture'], max: 1 });
+  if (ecriture) lanes.push({ ids: ['ecriture'], max: 1 });
   if (letters.length) lanes.push({ ids: letters, max: 3 });
   if (count) lanes.push({ ids: ['syllabes'], max: 1 });
   const news = [];
@@ -177,7 +183,7 @@ export function recordActivity(p, item, score, answers, { countRewards = true } 
   const success = score >= RULES.successRate;
   const result = { success, acquired: false, gadget: null, piece: false, lostToReview: false };
 
-  for (const a of answers) p.answers.push({ d: t, n: item.notion, a: item.atelier, ok: a.ok, tries: a.tries });
+  for (const a of answers) p.answers.push({ d: t, n: a.n || item.notion, a: item.atelier, ok: a.ok, tries: a.tries });
   if (p.answers.length > 5000) p.answers.splice(0, p.answers.length - 5000);
 
   n.lastSeen = t;

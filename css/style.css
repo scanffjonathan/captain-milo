@@ -227,3 +227,25 @@ td.actions .btn-small { font-size: 1.7vh; padding: 0.3em 0.6em; }
 .face svg { width: 100%; height: 100%; display: block; }
 .face.on { opacity: 1; box-shadow: 0 0 0 3px var(--ink); }
 .pill.ko { background: #ffe3e3; color: #c92a2a; }
+
+/* Lecture à voix haute, position du son, écriture */
+.word-read { display: flex; align-items: center; gap: 4vw; min-height: 34vh; }
+.reveal-pic .big-picture svg { height: 24vh; width: 24vh; }
+.reveal-pic:not(:empty) { animation: appear 0.5s both; }
+.pos-display { display: flex; align-items: center; gap: 3vw; }
+.big-letter.small { font-size: 12vh; min-width: 0; }
+.choices.wagons .choice { min-width: 30vh; }
+.pos-wagons { display: flex; gap: 1vh; }
+.wagon { width: 7vh; height: 7vh; border: 3px solid var(--ink); border-radius: 10px; background: #fff; }
+.wagon.on { background: #ff8c1a; }
+.spell-zone { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4vw; }
+.spell-right { display: flex; flex-direction: column; gap: 9vh; align-items: center; }
+.spell-slots { display: flex; gap: 1vh; }
+.slot-l { width: 11vh; height: 13vh; border-bottom: 5px solid var(--ink); font-size: 11vh; font-weight: 700; line-height: 13vh; text-align: center; }
+.slot-l.filled { animation: pop 0.3s; }
+.spell-slots.done .slot-l { color: var(--good); border-color: var(--good); }
+.spell-tiles { display: flex; gap: 1.2vw; flex-wrap: wrap; justify-content: center; max-width: 60vw; }
+.tile-l { width: 12vh; height: 13vh; font-size: 9vh; font-weight: 700; background: #fff; border: 4px solid var(--ink); border-radius: 18px; box-shadow: 0 5px 0 var(--ink); }
+.tile-l.used { opacity: 0.2; }
+.tile-l.hint { border-color: var(--hint); box-shadow: 0 5px 0 var(--hint); animation: pulse 1s infinite; }
+.level-select { font-family: inherit; font-size: 2vh; padding: 0.3em; border-radius: 10px; border: 2px solid var(--ink); }
