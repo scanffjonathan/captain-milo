@@ -21,7 +21,7 @@ Aucune étape de compilation : ce sont des fichiers statiques, servis tels quels
 
 ## Image de puzzle d'un épisode
 
-Déposer l'image dans `img/` (format 4:3, par ex. 1600 x 1200) et renseigner `puzzleImage` dans l'épisode (`js/content.js`).
+Déposer l'image dans `img/` (format 3:2, par ex. 1200 x 800) et renseigner `puzzleImage` dans l'épisode (`js/content.js`).
 Sans image, un dessin vectoriel est utilisé.
 
 ## Licences

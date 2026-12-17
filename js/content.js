@@ -134,7 +134,7 @@ export const EPISODES = [
       'Captain Milo, à toi de jouer : rallume la ville !',
     ],
     victory: 'Bravo ! Captain Milo a rallumé la ville. Le Docteur Panne s\u2019est enfui\u2026 pour l\u2019instant !',
-    puzzleImage: null, // ex. 'img/puzzle-ep1.jpg'
+    puzzleImage: 'img/puzzle-ep1.jpg', // image ChatGPT, format 3:2
     scene: 'ep1',
   },
 ];

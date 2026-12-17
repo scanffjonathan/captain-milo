@@ -1,9 +1,9 @@
 // Fonctionnement hors ligne : réseau d'abord (pour recevoir les mises à jour), cache sinon.
-const CACHE = 'captain-milo-v1';
+const CACHE = 'captain-milo-v2';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/store.js', 'js/content.js', 'js/engine.js', 'js/ateliers.js', 'js/art.js', 'js/sound.js',
-  'fonts/andika-400.woff2', 'fonts/andika-700.woff2', 'icons/icon-192.png', 'icons/icon-512.png',
+  'fonts/andika-400.woff2', 'fonts/andika-700.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'img/puzzle-ep1.jpg',
 ];
 
 self.addEventListener('install', e => {

@@ -34,25 +34,26 @@ function bindMute() {
 }
 
 // ---------- Puzzle ----------
+const PW = 450, PH = 300, CW = PW / 4, CH = PH / 3; // puzzle au format 3:2, 4 x 3 pièces
 function puzzleSVG(p, { highlight = 0, episode = null, pieces = null } = {}) {
   const ep = episode || currentEpisode(p);
   if (!ep) return '';
   const have = pieces === null ? p.pieces : pieces;
   const img = ep.puzzleImage
-    ? `<image href="${esc(ep.puzzleImage)}" x="0" y="0" width="400" height="300" preserveAspectRatio="xMidYMid slice"/>`
-    : sceneSVG(ep.scene).replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+    ? `<image href="${esc(ep.puzzleImage)}" x="0" y="0" width="${PW}" height="${PH}" preserveAspectRatio="xMidYMid slice"/>`
+    : sceneSVG(ep.scene).replace(/^<svg[^>]*>/, `<svg x="0" y="0" width="${PW}" height="${PH}" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">`);
   let covers = '';
   const shown = new Set(PIECE_ORDER.slice(0, have));
   const fresh = new Set(PIECE_ORDER.slice(Math.max(0, have - highlight), have));
   for (let i = 0; i < 12; i++) {
-    const x = (i % 4) * 100, y = Math.floor(i / 4) * 100;
-    if (!shown.has(i)) covers += `<rect x="${x}" y="${y}" width="100" height="100" fill="#d7dce8"/><text x="${x + 50}" y="${y + 66}" text-anchor="middle" font-size="50" fill="#b3bbcc" font-family="Andika, sans-serif">?</text>`;
-    else if (fresh.has(i)) covers += `<rect class="reveal" style="animation-delay:${0.6 * [...fresh].indexOf(i)}s" x="${x}" y="${y}" width="100" height="100" fill="#d7dce8"/>`;
+    const x = (i % 4) * CW, y = Math.floor(i / 4) * CH;
+    if (!shown.has(i)) covers += `<rect x="${x}" y="${y}" width="${CW}" height="${CH}" fill="#d7dce8"/><text x="${x + CW / 2}" y="${y + 66}" text-anchor="middle" font-size="50" fill="#b3bbcc" font-family="Andika, sans-serif">?</text>`;
+    else if (fresh.has(i)) covers += `<rect class="reveal" style="animation-delay:${0.6 * [...fresh].indexOf(i)}s" x="${x}" y="${y}" width="${CW}" height="${CH}" fill="#d7dce8"/>`;
   }
   let grid = '';
-  for (let i = 1; i < 4; i++) grid += `<line x1="${i * 100}" y1="0" x2="${i * 100}" y2="300"/>`;
-  for (let i = 1; i < 3; i++) grid += `<line x1="0" y1="${i * 100}" x2="400" y2="${i * 100}"/>`;
-  return `<svg class="puzzle" viewBox="0 0 400 300" xmlns="http://www.w3.org/2000/svg">${img}${covers}<g stroke="#fff" stroke-width="3">${grid}</g><rect x="1.5" y="1.5" width="397" height="297" fill="none" stroke="#2b2b2b" stroke-width="3" rx="6"/></svg>`;
+  for (let i = 1; i < 4; i++) grid += `<line x1="${i * CW}" y1="0" x2="${i * CW}" y2="${PH}"/>`;
+  for (let i = 1; i < 3; i++) grid += `<line x1="0" y1="${i * CH}" x2="${PW}" y2="${i * CH}"/>`;
+  return `<svg class="puzzle" viewBox="0 0 ${PW} ${PH}" xmlns="http://www.w3.org/2000/svg">${img}${covers}<g stroke="#fff" stroke-width="3">${grid}</g><rect x="1.5" y="1.5" width="${PW - 3}" height="${PH - 3}" fill="none" stroke="#2b2b2b" stroke-width="3" rx="6"/></svg>`;
 }
 
 // ---------- Choix du profil ----------
