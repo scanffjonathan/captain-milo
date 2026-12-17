@@ -180,6 +180,7 @@ function nextActivity() {
   const item = session.items[session.index];
   runActivity(app, item, {
     profile: p,
+    onRate: saveRating,
     index: session.index,
     total: session.items.length,
     onQuit: () => screenRewards(),
@@ -385,6 +386,26 @@ function screenPuzzles() {
   app.querySelector('.back').onclick = () => screenHome();
 }
 
+// ---------- Avis du parent sur les exercices ----------
+function saveRating(r) {
+  const s = store.get();
+  if (!s.ratings) s.ratings = [];
+  const i = s.ratings.findIndex(x => x.id === r.id);
+  if (r.v === null) { if (i >= 0) s.ratings.splice(i, 1); }
+  else {
+    const entry = { ...r, d: today(), profile: P() ? P().name : '' };
+    if (i >= 0) s.ratings[i] = entry; else s.ratings.push(entry);
+  }
+  persist();
+}
+
+const RATE_LABEL = { bien: 'Bien', moyen: 'Moyen', pasbien: 'Pas bien' };
+function ratingsText() {
+  const rs = store.get().ratings || [];
+  const lines = rs.map(r => `${r.d} | ${RATE_LABEL[r.v]} | ${ATELIERS[r.atelier] ? ATELIERS[r.atelier].label : r.atelier} | ${notionLabel(r.notion)} | question ${r.q} : ${r.detail}`);
+  return `Avis Captain Milo (${rs.length})\n` + lines.join('\n');
+}
+
 // ---------- Espace parent ----------
 let parentTab = 'notions';
 let parentProfileId = null;
@@ -395,7 +416,7 @@ async function screenParent() {
   if (!parentProfileId || !s.profiles.some(p => p.id === parentProfileId)) parentProfileId = s.current || s.profiles[0].id;
   const p = s.profiles.find(x => x.id === parentProfileId);
   const persisted = await store.isPersisted();
-  const tabs = { notions: 'Notions', historique: 'Historique', exercices: 'Relancer un exercice', reglages: 'Profils et sauvegarde' };
+  const tabs = { notions: 'Notions', historique: 'Historique', exercices: 'Relancer un exercice', avis: 'Mes avis', reglages: 'Profils et sauvegarde' };
   app.innerHTML = `<div class="screen parent">
     <div class="topbar">
       <button class="btn-small back">Retour</button><h2>Espace parent</h2><span class="spacer"></span>
@@ -447,6 +468,14 @@ function parentBody(p, persisted) {
     return `<p class="help">Relancez n\u2019importe quel exercice déjà vu. Le résultat compte pour le suivi, mais ne donne pas de pièce de puzzle.</p>
       ${seen.length ? `<div class="replay-grid">${seen.map(id => `<div class="replay-row"><b>${esc(notionLabel(id))}</b>${ateliersFor(id).map(a => `<button class="btn-small replay" data-id="${id}" data-a="${a}">${esc(ATELIERS[a].label)}</button>`).join('')}</div>`).join('')}</div>` : '<p class="help">Aucun exercice vu pour l\u2019instant.</p>'}`;
   }
+  if (parentTab === 'avis') {
+    const rs = [...(store.get().ratings || [])].reverse();
+    return `<p class="help">Les bonshommes en haut de chaque exercice servent à noter l\u2019exercice (pas l\u2019enfant). Copiez la liste et collez-la dans la conversation avec Claude pour qu\u2019il corrige ce qui ne va pas.</p>
+      <p><button class="btn copy-avis">Copier pour Claude</button> <button class="btn-small danger clear-avis">Effacer les avis</button> <span class="copied"></span></p>
+      ${rs.length ? `<table class="history"><thead><tr><th>Date</th><th>Avis</th><th>Atelier</th><th>Notion</th><th>Question</th></tr></thead><tbody>
+        ${rs.map(r => `<tr><td>${r.d.split('-').reverse().join('/')}</td><td><span class="pill ${r.v === 'bien' ? 'acquise' : r.v === 'moyen' ? 'arevoir' : 'ko'}">${RATE_LABEL[r.v]}</span></td><td>${esc(ATELIERS[r.atelier] ? ATELIERS[r.atelier].label : r.atelier)}</td><td>${esc(notionLabel(r.notion))}</td><td>${r.q} : ${esc(r.detail)}</td></tr>`).join('')}
+      </tbody></table>` : '<p class="help">Aucun avis pour l\u2019instant.</p>'}`;
+  }
   // réglages
   const age = exportAge();
   return `<div class="settings">
@@ -475,6 +504,7 @@ function bindParent(p) {
     const item = { notion: b.dataset.id, atelier: b.dataset.a, review: true };
     runActivity(app, item, {
       profile: p,
+      onRate: saveRating,
       onQuit: () => screenParent(),
       onDone: (score, answers) => {
         recordActivity(p, item, score, answers, { countRewards: false });
@@ -483,6 +513,25 @@ function bindParent(p) {
       },
     });
   });
+  const cp = app.querySelector('.copy-avis');
+  if (cp) cp.onclick = async () => {
+    const text = ratingsText();
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { ok = document.execCommand('copy'); } catch (e2) { ok = false; }
+      ta.remove();
+    }
+    app.querySelector('.copied').textContent = ok ? 'Copié ! Collez-le dans la conversation.' : 'Copie impossible : faites une capture d\u2019écran de la liste.';
+  };
+  const cl = app.querySelector('.clear-avis');
+  if (cl) cl.onclick = () => {
+    if (!confirm('Effacer tous les avis ?')) return;
+    store.get().ratings = [];
+    persist();
+    screenParent();
+  };
   const ex = app.querySelector('.export');
   if (ex) ex.onclick = () => { store.exportFile(); screenParent(); };
   const imp = app.querySelector('.import input');

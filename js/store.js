@@ -27,6 +27,7 @@ function defaultState() {
     current: null,
     muted: false,
     lastExport: null,
+    ratings: [],        // avis du parent sur les exercices
   };
 }
 
