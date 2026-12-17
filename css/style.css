@@ -346,3 +346,12 @@ td.actions .btn-small { font-size: 1.7vh; padding: 0.3em 0.6em; }
 .builder .model .letter { font-size: 11vh; }
 .builder .result .fw.big { font-size: 8vh; }
 .generator { height: 10vh; }
+
+/* Décors par défi et écran « Leçon » */
+.mission-act { position: relative; isolation: isolate; }
+.mission-act > .decor { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; background-size: cover; background-position: center; }
+.defi-tag, .lesson-tag { display: inline-block; font-size: 0.7em; border-radius: 8px; padding: 0.05em 0.5em; margin-right: 0.5em; vertical-align: middle; color: #fff; }
+.defi-tag { background: var(--teal); }
+.lesson-tag { background: #e8590c; }
+.mission-act.lesson .defi-title { color: #c2410c; }
+.mission-act.lesson .disc-card { cursor: default; }

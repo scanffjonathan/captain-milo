@@ -65,12 +65,12 @@ const SORT_SETS = [['abricot', 'maison', 'abeille', 'marteau'], ['avion', 'mouto
 const EXAMPLE = { [A]: 'avion', [M]: 'maison' };
 
 export const DEFIS = [
-  { id: 'M01.D01', num: 1, title: 'Réactiver le radar' },
-  { id: 'M01.D02', num: 2, title: 'Découvrir une nouvelle énergie' },
-  { id: 'M01.D03', num: 3, title: 'Retrouver les batteries compatibles' },
-  { id: 'M01.D04', num: 4, title: 'Réparer le réseau de câbles' },
-  { id: 'M01.D05', num: 5, title: 'Réparer le générateur' },
-  { id: 'M01.D06', num: 6, title: 'Entrer le code du générateur' },
+  { id: 'M01.D01', num: 1, title: 'Réactiver le radar', decor: 'radar' },
+  { id: 'M01.D02', num: 2, title: 'Découvrir une nouvelle énergie', decor: 'lecon', lesson: true },
+  { id: 'M01.D03', num: 3, title: 'Retrouver les batteries compatibles', decor: 'batteries' },
+  { id: 'M01.D04', num: 4, title: 'Réparer le réseau de câbles', decor: 'cables' },
+  { id: 'M01.D05', num: 5, title: 'Réparer le générateur', decor: 'generateur' },
+  { id: 'M01.D06', num: 6, title: 'Entrer le code du générateur', decor: 'code' },
 ];
 const defi = id => DEFIS.find(d => d.id === id);
 
@@ -90,7 +90,7 @@ function discoveryItem(gp) {
   return {
     mech: 'discovery', item_id: `M01.DISC.${s.t}`, upper: s.upper, lower: s.lower, gp,
     words: DISCOVERY[gp].map(img),
-    consigne: `Dis : « Cette lettre, ${s.upper}, fait le son ${s.say}. Écoute : ${DISCOVERY[gp].map(w => `${s.say}-${B[w].label}`).join(', ')}. » Il touche les 3 images pour voir les mots. Il peut répéter le son.`,
+    consigne: `Dis : « Cette lettre, ${s.upper}, fait le son ${s.say}. Écoute : ${DISCOVERY[gp].map(w => `${s.say}-${B[w].label}`).join(', ')}. » Montre chaque image en disant le mot. Il répète le son avec toi.`,
     objectives: [{ n: `GP_DEC.${gp}` }, { n: `GP_ENC.${gp}` }, { n: `initial_map.${gp}` }],
   };
 }
@@ -235,13 +235,9 @@ const BUILDERS = {
       // Fusion déjà découverte : d'abord la fusion orale sans modèle, puis la machine pour la montrer.
       return { items: [oral, { ...machine, objectives: [] }], onResult: () => ctx.shown.add('ma') };
     }
-    // Variante sans prérequis : panneau des lettres (appariement visuel, pas de son demandé).
-    const panel = (model, cards) => ({
-      mech: 'slots', style: 'panel', item_id: `PANEL-${model}`, model, answer: [model], cards: shuffle(cards),
-      consigne: 'Dis : « Pour réparer le panneau, mets la même lettre dans la case. »',
-      objectives: [],
-    });
-    return { items: [panel('A', ['M', 'A', 'O']), panel('M', ['N', 'M', 'L'])] };
+    // Variante sans prérequis de la fiche (D05-VIS, copie visuelle d'une lettre) : retirée à la demande du parent
+    // (aucun intérêt pour la lecture). Le générateur attend que A et M soient prêts ; le style « panel » reste disponible.
+    return null;
   },
   'M01.D06'(p, ctx) {
     if (taught(p, 'FUS.CV')) {

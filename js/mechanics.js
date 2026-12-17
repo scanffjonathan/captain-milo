@@ -4,6 +4,7 @@
 // Item commun : { mech, consigne, answerNote?, objectives: [{ n, t }], item_id, near?, diag?, ...champs propres }
 // Résultat : { ok, aide?, ni?, disc? } ou, pour le tri, { parts: [{ ok, objectives, item_id }] }.
 import { wordSVG } from './art.js';
+import { decorSVG } from './decors.js';
 import { FACES } from './ateliers.js';
 import * as sound from './sound.js';
 
@@ -95,14 +96,15 @@ export function runStep(root, step, { onDone, onQuit, onRate, index, total }) {
       const cls = i < ii ? (r.disc || r.ni ? 'neutral' : r.ok ? 'ok' : 'ko') : i === ii ? 'cur' : '';
       return `<span class="dot ${cls}"></span>`;
     }).join('');
-    root.innerHTML = `<div class="activity mission-act">
+    const lesson = !!step.defi.lesson;
+    root.innerHTML = `<div class="activity mission-act ${lesson ? 'lesson' : ''}">${decorSVG(step.defi.decor)}
       <div class="consigne"><span class="tag">Parent</span> <span class="consigne-text">${it.consigne}</span>
         ${it.answerNote ? `<button class="btn-small peek">Voir la réponse</button><span class="answer-note hidden">${it.answerNote}</span>` : ''}
         <div class="parent-note"></div></div>
       <div class="act-top">
         <button class="btn-small quit" aria-label="Arrêter">Arrêter</button>
         <div class="rate" title="Avis du parent sur cet exercice">${Object.entries(FACES).map(([k, svg]) => `<button class="face ${rating === k ? 'on' : ''}" data-v="${k}" aria-label="${k}">${svg}</button>`).join('')}</div>
-        <div class="defi-title">${esc(step.defi.title)}</div>
+        <div class="defi-title">${lesson ? '<span class="lesson-tag">Leçon</span>' : '<span class="defi-tag">Défi</span>'}${esc(step.defi.title)}</div>
         <div class="act-progress">${index !== undefined ? `<span class="act-count">${index + 1} / ${total}</span>` : ''}${dots}</div>
       </div>
       <div class="stage">${body}</div>
@@ -172,24 +174,17 @@ const MECHANICS = {
   },
 
   // Découverte non notée : la lettre dans les deux casses, 3 images à retourner.
+  // Leçon (non évaluée) : la lettre, son son et 3 mots, tout est visible d'un coup.
   discovery(it, { frame, finish, root }) {
     const stage = frame(`<div class="disc">
       <div class="disc-letter">${card(it.upper)}${card(it.lower)}</div>
-      <div class="disc-cards">${it.words.map(w => `<button class="disc-card" data-w="${w.id}">${wordSVG(w.id)}<span class="disc-word hidden">${wordHTML(w.label, w.first)}</span></button>`).join('')}</div>
-      <div class="disc-actions hidden"><button class="btn good-btn demo-ok">Démonstration faite</button><button class="btn-small demo-skip">Passer (pas faite)</button></div>
+      <div class="disc-cards">${it.words.map(w => `<div class="disc-card open" data-w="${w.id}">${wordSVG(w.id)}<span class="disc-word">${wordHTML(w.label, w.first)}</span></div>`).join('')}</div>
+      <div class="disc-actions"><button class="btn good-btn demo-ok">Leçon faite</button><button class="btn-small demo-skip">Passer (pas faite)</button></div>
     </div>`);
-    const seen = new Set();
-    stage.querySelectorAll('.disc-card').forEach(b => b.onclick = () => {
-      b.querySelector('.disc-word').classList.remove('hidden');
-      b.classList.add('open');
-      sound.tap();
-      seen.add(b.dataset.w);
-      if (seen.size === it.words.length) stage.querySelector('.disc-actions').classList.remove('hidden');
-    });
     stage.querySelector('.demo-ok').onclick = () => { results(true); };
     stage.querySelector('.demo-skip').onclick = () => { results(false); };
-    const results = done => finish({ disc: true, demoDone: done }, done ? '' : '<span class="fb-text">La découverte n\u2019est pas comptée : on la refera.</span>');
-    if (window.__MILO_TEST__) window.__MILO_TEST__.reveal = () => { stage.querySelectorAll('.disc-card').forEach(b => b.click()); };
+    const results = done => finish({ disc: true, demoDone: done }, done ? '' : '<span class="fb-text">La leçon n\u2019est pas comptée : on la refera.</span>');
+    if (window.__MILO_TEST__) window.__MILO_TEST__.reveal = () => {};
   },
 
   // Chasse au son : quelle image commence par le son dit par le parent ?
