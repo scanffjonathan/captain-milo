@@ -151,17 +151,28 @@ export const ALL_READ = (() => {
   return out;
 })();
 
-// Repérage du son : mots illustrés où la lettre s'entend une seule fois, avec sa position (début, milieu, fin).
-const SILENT_END = ['e', 't', 'd'];
+// Repérage du son : on cherche dans quelle SYLLABE orale on entend le son (un wagon par syllabe).
+// Mots illustrés de 2 ou 3 syllabes, le son ne s'entend que dans une seule syllabe.
+// Les mots d'une syllabe (lune, pile…) et ceux au découpage discutable (piano) sont exclus.
+const ORAL_SYL = {
+  moto: ['mo', 'to'], velo: ['vé', 'lo'], tomate: ['to', 'mate'], banane: ['ba', 'nane'], domino: ['do', 'mi', 'no'],
+  radio: ['ra', 'di', 'o'], kiwi: ['ki', 'wi'], yoyo: ['yo', 'yo'], zero: ['zé', 'ro'], robot: ['ro', 'bot'],
+  epee: ['é', 'pée'], fusee: ['fu', 'sée'], tulipe: ['tu', 'lipe'], sofa: ['so', 'fa'], tutu: ['tu', 'tu'], cafe: ['ca', 'fé'],
+};
+// Lettres de chaque syllabe (les lettres muettes de fin ne comptent pas).
+const ORAL_SYL_G = {
+  moto: [['m', 'o'], ['t', 'o']], velo: [['v', 'é'], ['l', 'o']], tomate: [['t', 'o'], ['m', 'a', 't']], banane: [['b', 'a'], ['n', 'a', 'n']],
+  domino: [['d', 'o'], ['m', 'i'], ['n', 'o']], radio: [['r', 'a'], ['d', 'i'], ['o']], kiwi: [['k', 'i'], ['w', 'i']], yoyo: [['y', 'o'], ['y', 'o']],
+  zero: [['z', 'é'], ['r', 'o']], robot: [['r', 'o'], ['b', 'o']], epee: [['é'], ['p', 'é']], fusee: [['f', 'u'], ['s', 'é']],
+  tulipe: [['t', 'u'], ['l', 'i', 'p']], sofa: [['s', 'o'], ['f', 'a']], tutu: [['t', 'u'], ['t', 'u']], cafe: [['c', 'a'], ['f', 'é']],
+};
 export function positionsFor(letterId) {
   const out = [];
-  for (const [w, g] of Object.entries(READ_WORDS)) {
-    let last = g.length - 1;
-    if (g.length > 2 && SILENT_END.includes(g[last])) last--;
-    const idx = g.map((x, i) => (x === letterId && i <= last ? i : -1)).filter(i => i >= 0);
+  for (const [w, sy] of Object.entries(ORAL_SYL_G)) {
+    const idx = sy.map((g, i) => (g.includes(letterId) ? i : -1)).filter(i => i >= 0);
     if (idx.length !== 1) continue;
     const i = idx[0];
-    out.push({ word: w, pos: i === 0 ? 'debut' : i === last ? 'fin' : 'milieu' });
+    out.push({ word: w, n: sy.length, idx: i, syl: ORAL_SYL[w], pos: i === 0 ? 'debut' : i === sy.length - 1 ? 'fin' : 'milieu' });
   }
   return out;
 }

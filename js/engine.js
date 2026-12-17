@@ -62,8 +62,8 @@ export function trackedIds(p) {
 
 // Niveau « lecture » : la reconnaissance des lettres est déclarée par le parent, mais les SONS
 // sont à vérifier par de courts défis diagnostiques (une seule fois par son).
+// Même chose au niveau « lettres » : les lettres déjà connues sont repérées et ne sont pas réenseignées.
 export function undiagnosed(p) {
-  if (p.level !== 'lecture') return [];
   return LETTERS.filter(l => l.id !== 'h' && stateOf(p, l.id) === 'nonabordee' && !(p.notions[l.id] || {}).diag).map(l => l.id);
 }
 
@@ -207,7 +207,7 @@ function newCandidates(p, planned) {
   const out = [];
   if (introducedToday(p, 'gp', planned) < RULES.maxNewGP) {
     const g = LETTERS.find(l => trackedIds(p).includes(l.id) && stateOf(p, l.id) === 'nonabordee'
-      && (p.level !== 'lecture' || (p.notions[l.id] || {}).diag === 'ko'));
+      && (p.notions[l.id] || {}).diag === 'ko');
     if (g) out.push(g.id);
   }
   const others = introducedToday(p, 'syllabe', planned) + introducedToday(p, 'competence', planned);

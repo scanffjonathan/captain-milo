@@ -50,7 +50,6 @@ function letterTargets(p, L, n, filter) {
   return noRepeat(out, l => l.id);
 }
 
-const POS_LABEL = { debut: 'au début', milieu: 'au milieu', fin: 'à la fin' };
 
 // Chaque question : { consigne, display, choices: [{ key, html }], answer, notion, detail, kind }
 function questionsFor(item, p) {
@@ -136,10 +135,13 @@ function questionsFor(item, p) {
       }
       for (const q of noRepeat(pool, x => x.pos)) {
         const T = letterById(q.letter);
+        // Autant de wagons que de syllabes : 2 choix pour un mot de 2 syllabes, 3 pour un mot de 3.
+        const keys = q.n === 2 ? ['debut', 'fin'] : ['debut', 'milieu', 'fin'];
+        const sylTxt = q.syl.join(' – ');
         qs.push({
-          consigne: `Dis le mot « ${wordLabel(q.word)} ». Demande : « Où entends-tu ${T.sound} : au début, au milieu ou à la fin du mot ? » Réponse : ${POS_LABEL[q.pos]}.`,
+          consigne: `Dis le mot en séparant les syllabes : « ${sylTxt} ». Demande : « Dans quel wagon entends-tu ${T.sound} : ${q.n === 2 ? 'le premier ou le dernier' : 'le premier, celui du milieu ou le dernier'} ? » Réponse : ${q.idx === 0 ? 'le premier' : q.idx === q.n - 1 ? 'le dernier' : 'celui du milieu'} (« ${q.syl[q.idx]} »).`,
           display: `<div class="pos-display"><div class="big-picture">${wordSVG(q.word)}</div><div class="big-letter small">${esc(T.lower)}</div></div>`,
-          choices: ['debut', 'milieu', 'fin'].map(k => ({ key: k, html: `<span class="pos-wagons">${[0, 1, 2].map(i => `<span class="wagon ${i === ['debut', 'milieu', 'fin'].indexOf(k) ? 'on' : ''}"></span>`).join('')}</span>` })),
+          choices: keys.map((k, ki) => ({ key: k, html: `<span class="pos-wagons">${Array.from({ length: q.n }, (_, i) => `<span class="wagon ${i === ki ? 'on' : ''}"></span>`).join('')}</span>` })),
           answer: q.pos, notion: q.letter, detail: `${wordLabel(q.word)} / ${T.lower}`, wagons: true, item: `pos:${q.word}:${q.letter}`,
         });
       }
