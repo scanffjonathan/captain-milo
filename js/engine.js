@@ -26,8 +26,10 @@ export function ateliersFor(notionId) {
   if (notionId === 'syllabes') return ['syllabes'];
   const l = letterById(notionId);
   if (!l) return [];
-  const list = ['trouve', 'majmin'];
+  // « Trouve la lettre » (simple comparaison de formes) est retiré : trop facile à 5 ans.
+  const list = [];
   if (notionId !== 'h') list.push('son');
+  list.push('majmin');
   if (l.words.length) list.push('imageLettre', 'lettreImage');
   return list;
 }
@@ -134,6 +136,7 @@ export function recordActivity(p, item, score, answers, { countRewards = true } 
 
   if (n.state === 'encours') {
     if (success) n.wins.push(t);
+    if (score === 1) n.wins.push(t); // sans aucune erreur : compte double, pour ne pas s'attarder sur ce qui est déjà su
     const days = new Set(n.wins).size;
     if (n.wins.length >= RULES.acquireSuccesses && days >= RULES.acquireDistinctDays) {
       setAcquired(n);

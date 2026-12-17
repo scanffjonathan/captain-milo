@@ -77,12 +77,12 @@ h1, h2, h3 { margin: 0.2em 0; }
 .big-picture svg { height: 26vh; width: 26vh; display: block; }
 .ear { font-size: 16vh; font-weight: 700; color: var(--teal); width: 24vh; height: 24vh; border-radius: 50%; background: #fff; border: 4px dashed var(--teal);
   display: flex; align-items: center; justify-content: center; }
-.choices { flex: 1; display: flex; justify-content: center; align-items: center; gap: 3vw; }
-.choice { background: #fff; border: 4px solid var(--ink); border-radius: 26px; box-shadow: 0 6px 0 var(--ink); min-width: 20vh; height: 24vh;
+.choices { flex: 1; display: flex; justify-content: center; align-items: center; gap: 2.5vw; }
+.choice { background: #fff; border: 4px solid var(--ink); border-radius: 26px; box-shadow: 0 6px 0 var(--ink); min-width: 19vh; height: 23vh;
   display: flex; align-items: center; justify-content: center; padding: 0 2vh; transition: opacity 0.2s; }
 .choice .letter { font-size: 16vh; font-weight: 700; line-height: 1; }
-.choices.pictures .choice { width: 30vh; height: 30vh; }
-.choices.pictures .choice svg { width: 26vh; height: 26vh; }
+.choices.pictures .choice { width: 27vh; height: 27vh; }
+.choices.pictures .choice svg { width: 23vh; height: 23vh; }
 .choice:active { transform: translateY(4px); box-shadow: 0 2px 0 var(--ink); }
 .choice.good { background: #d3f9d8; border-color: var(--good); box-shadow: 0 6px 0 var(--good); animation: pop 0.4s; }
 .choice.off { opacity: 0.3; }

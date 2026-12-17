@@ -34,7 +34,7 @@ function questionsFor(item) {
     case 'majmin':
       for (let i = 0; i < n; i++) {
         const showUpper = i % 2 === 0;
-        const choices = shuffle([L.id, ...distractorLetters(L.id, 3)]);
+        const choices = shuffle([L.id, ...distractorLetters(L.id, 4)]);
         qs.push({
           consigne: showUpper
             ? `Voici une majuscule. Dis son son : ${L.sound}. Demande : « Trouve la même lettre en minuscule. »`
@@ -47,12 +47,11 @@ function questionsFor(item) {
       break;
     case 'son':
       for (let i = 0; i < n; i++) {
-        const upper = i % 3 === 2;
-        const choices = shuffle([L.id, ...distractorLetters(L.id, 3)]);
+        const choices = shuffle([L.id, ...distractorLetters(L.id, 4)]);
         qs.push({
-          consigne: `Ne montre pas l\u2019écran : dis seulement le son ${L.sound}. Il touche la lettre qui fait ce son.`,
+          consigne: `Dis seulement le son ${L.sound}, sans dire le nom de la lettre. Il touche la lettre qui fait ce son (en majuscule ou en minuscule).`,
           display: `<div class="ear">?</div>`,
-          choices: choices.map(id => ({ key: id, html: letterCard(id, upper) })),
+          choices: choices.map(id => ({ key: id, html: letterCard(id, Math.random() < 0.4) })),
           answer: L.id,
         });
       }
@@ -60,7 +59,7 @@ function questionsFor(item) {
     case 'imageLettre':
       for (let i = 0; i < n; i++) {
         const w = L.words[i % L.words.length];
-        const choices = shuffle([L.id, ...distractorLetters(L.id, 2)]);
+        const choices = shuffle([L.id, ...distractorLetters(L.id, 3)]);
         qs.push({
           consigne: `Nomme l\u2019image : « ${wordLabel(w)} », en faisant bien durer le premier son. Demande : « Quelle lettre fait le premier son ? »`,
           display: `<div class="big-picture">${wordSVG(w)}</div>`,
@@ -72,7 +71,7 @@ function questionsFor(item) {
     case 'lettreImage':
       for (let i = 0; i < n; i++) {
         const w = L.words[i % L.words.length];
-        const others = distractorWords(L.id, 2);
+        const others = distractorWords(L.id, 3);
         const choices = shuffle([w, ...others]);
         qs.push({
           consigne: `Dis le son ${L.sound}. Nomme les images : ${choices.map(c => `« ${wordLabel(c)} »`).join(', ')}. Demande : « Laquelle commence par ce son ? »`,

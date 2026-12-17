@@ -183,7 +183,7 @@ export const RULES = {
   acquireDistinctDays: 2,    // ...sur au moins 2 jours différents
   reviewIntervals: [2, 7, 21], // jours
   reviewShare: 0.3,          // ~30 % de révisions
-  focusSize: 2,              // nombre de notions nouvelles travaillées en même temps
+  focusSize: 3,              // nombre de notions nouvelles travaillées en même temps
   puzzlePieces: 12,
 };
 
