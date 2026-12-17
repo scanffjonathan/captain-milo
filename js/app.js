@@ -4,11 +4,17 @@ import * as sound from './sound.js';
 import { GADGETS, EPISODES, ATELIERS, RULES, LEVELS, STATES, notionLabel, allNotionIds, letterById } from './content.js';
 import { buildSession, recordActivity, currentEpisode, puzzleComplete, finishEpisode, setNotionState, ateliersFor, today, shuffle, trackedIds, stateOf, acquisitionStatus, undiagnosed } from './engine.js';
 import { runActivity } from './ateliers.js';
+import { runStep } from './mechanics.js';
+import { currentMission } from './missions/index.js';
+import { recordAnswers } from './engine.js';
+import { objectiveLabel, dashboardObjectives, COMPETENCES, competenceOf } from './referentiel.js';
 import { miloSVG, gadgetIconSVG, sceneSVG } from './art.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const WHY_LABEL = { revision: 'révision d\u2019un acquis', consolidation: 'en acquisition', decouverte: 'nouveauté', diagnostic: 'diagnostic des sons', v1: '', replay: 'relancé par le parent' };
+const MECH_LABEL = { oral_graph_sound: 'Son de la lettre', discovery: 'Découverte', sound_hunt: 'Chasse au son', initial_letter: 'Lettre mystère', sound_to_graph: 'Son → lettre', syllable_train: 'Train des syllabes', image_sort: 'Tri des batteries', slots: 'Emplacements', text_choice: 'Code secret', oral: 'Réponse orale' };
+const atelierLabel = a => (ATELIERS[a] ? ATELIERS[a].label : MECH_LABEL[a] || a);
+const WHY_LABEL = { revision: 'révision d\u2019un acquis', consolidation: 'en acquisition', decouverte: 'nouveauté', diagnostic: 'diagnostic des sons', v1: '', replay: 'relancé par le parent', mission: '' };
 const fmtDate = d => d.split('-').reverse().join('/');
 const PIECE_ORDER = [5, 0, 10, 3, 8, 1, 11, 6, 2, 9, 4, 7];
 
@@ -168,6 +174,7 @@ function screenIntro(next) {
 // ---------- Séance ----------
 function startSession() {
   const p = P();
+  if (p.level === 'lecture') return startMissionSession();
   sound.stopMusic();
   const sid = `s${Date.now()}`;
   session = { sid, items: buildSession(p), index: 0, results: [], startPieces: p.pieces, startGadgets: p.gadgets.length };
@@ -204,17 +211,85 @@ function nextActivity() {
   });
 }
 
-// Petit écran entre deux activités (sans révéler la récompense, gardée pour la fin).
-function screenBetween(ok) {
+// ---------- Séance de mission (niveau lecture) ----------
+// Le moteur de la mission choisit un défi à la fois selon ce que l'enfant sait déjà (prérequis, nouveautés).
+function startMissionSession() {
   const p = P();
-  const last = session.index >= session.items.length;
+  sound.stopMusic();
+  const mission = currentMission(p);
+  const sid = `s${Date.now()}`;
+  session = { sid, mission, ctx: { sid, done: [], shown: new Set() }, index: 0, results: [], startPieces: p.pieces, startGadgets: p.gadgets.length };
+  p.sessions.push({ d: today(), sid, mission: mission.id, start: Date.now(), end: Date.now(), activities: [] });
+  persist();
+  nextMissionStep();
+}
+
+// Transforme les résultats d'un défi en réponses enregistrées (une par objectif crédité).
+function stepAnswers(step, results) {
+  const out = [];
+  step.items.forEach((it, i) => {
+    const r = results[i] || { ni: true };
+    if (r.parts) {
+      for (const part of r.parts) for (const o of part.objectives) out.push({ n: o.n, t: o.t, item: part.item_id, ok: part.ok, mech: it.mech });
+      return;
+    }
+    if (r.disc && r.demoDone === false) return; // démonstration non faite : rien n'est enseigné
+    for (const o of it.objectives || []) {
+      out.push({ n: o.n, t: o.t, item: it.item_id, ok: !!r.ok, aide: r.aide, ni: r.ni, disc: r.disc, near: it.near, diag: it.diag, v: r.v, mech: it.mech });
+    }
+  });
+  return out;
+}
+
+// Défi réussi : au moins 80 % de réponses justes parmi les réponses évaluées. Un défi sans réponse
+// évaluée (découverte, démonstration, diagnostic) rapporte sa pièce quand il est terminé.
+function stepScore(step, results) {
+  const evals = [];
+  step.items.forEach((it, i) => {
+    const r = results[i];
+    if (!r || r.disc || r.ni || it.diag) return;
+    if (r.parts) r.parts.forEach(x => evals.push(x.ok)); else evals.push(!!r.ok);
+  });
+  return evals.length ? evals.filter(Boolean).length / evals.length : 1;
+}
+
+function nextMissionStep() {
+  const p = P();
+  const step = session.mission.nextStep(p, session.ctx);
+  if (!step) return screenRewards();
+  runStep(app, step, {
+    index: step.defi.num - 1,
+    total: session.mission.defis.length,
+    onRate: saveRating,
+    onQuit: () => screenRewards(),
+    onDone: results => {
+      const answers = stepAnswers(step, results);
+      if (step.onResult) step.onResult(results);
+      recordAnswers(p, answers, { sid: session.sid });
+      const score = stepScore(step, results);
+      const ok = score >= RULES.successRate;
+      if (ok && currentEpisode(p)) p.pieces = Math.min(RULES.puzzlePieces, p.pieces + 1);
+      const se = p.sessions[p.sessions.length - 1];
+      se.activities.push({ n: step.defi.id, defi: step.defi.title, a: [...new Set(step.items.map(it => it.mech))].join('+'), score: Math.round(score * 100), why: step.items.some(it => it.diag) ? 'diagnostic' : step.items.some(it => it.mech === 'discovery') ? 'decouverte' : 'mission' });
+      se.end = Date.now();
+      session.index++;
+      persist();
+      screenBetween(ok, () => nextMissionStep());
+    },
+  });
+}
+
+// Petit écran entre deux activités (sans révéler la récompense, gardée pour la fin).
+function screenBetween(ok, next = () => nextActivity()) {
+  const p = P();
+  const last = session.items ? session.index >= session.items.length : false;
   app.innerHTML = `<div class="screen between">
     ${miloSVG(p.equipped, 'milo fly')}
     <h2>${ok ? 'Super travail !' : 'Bien essayé !'}</h2>
     <button class="btn big go">${last ? 'Voir mes récompenses' : 'Activité suivante'}</button>
   </div>`;
   if (ok) sound.success();
-  app.querySelector('.go').onclick = () => nextActivity();
+  app.querySelector('.go').onclick = () => next();
 }
 
 // ---------- Récompenses de fin de séance ----------
@@ -411,7 +486,7 @@ function saveRating(r) {
 const RATE_LABEL = { bien: 'Bien', moyen: 'Moyen', pasbien: 'Pas bien' };
 function ratingsText() {
   const rs = store.get().ratings || [];
-  const lines = rs.map(r => `${r.d} | ${RATE_LABEL[r.v]} | ${ATELIERS[r.atelier] ? ATELIERS[r.atelier].label : r.atelier} | ${notionLabel(r.notion)} | question ${r.q} : ${r.detail}`);
+  const lines = rs.map(r => `${r.d} | ${RATE_LABEL[r.v]} | ${atelierLabel(r.atelier)} | ${r.defi ? r.notion + ' ' + r.defi : notionLabel(r.notion)} | question ${r.q} : ${r.detail}`);
   return `Avis Captain Milo (${rs.length})\n` + lines.join('\n');
 }
 
@@ -446,7 +521,34 @@ function exportAge() {
   return Math.floor((Date.now() - new Date(le).getTime()) / 86400000);
 }
 
+// Tableau des objectifs du référentiel (vue initiale) : états, preuves, déclaré / observé.
+function missionNotionsHTML(p) {
+  const ids = [...new Set([...dashboardObjectives(), ...Object.keys(p.notions).filter(id => id.includes('.') && !/^syl\./.test(id))])];
+  const groups = {};
+  for (const id of ids) (groups[competenceOf(id)] = groups[competenceOf(id)] || []).push(id);
+  const row = id => {
+    const n = p.notions[id] || {};
+    const st = stateOf(p, id);
+    let suivi = '';
+    if (st === 'decouverte' || st === 'enacquisition') {
+      const a = acquisitionStatus(p, id);
+      suivi = `${a.items}/${RULES.acquireMinItems} preuves · ${a.sessions}/${RULES.acquireMinSessions} jours · ${a.items ? Math.round(a.rate * 100) + ' % réussi seul' : '—'}${a.needTargets ? ` · ${a.targets}/${a.needTargets} cibles différentes` : ''}`;
+    } else if ((st === 'acquise' || st === 'consolidee') && n.due) suivi = `révision le ${fmtDate(n.due)}`;
+    else if (st === 'nonabordee' && !p.answers.some(x => x.n === id)) suivi = 'non évaluée';
+    return `<tr><td class="nl">${esc(objectiveLabel(id))}</td><td><span class="pill ${st}">${STATES[st]}</span></td><td>${suivi}</td>
+      <td class="actions"><button class="btn-small set" data-id="${id}" data-st="acquise">Acquise</button><button class="btn-small set" data-id="${id}" data-st="arevoir">À revoir</button><button class="btn-small set" data-id="${id}" data-st="zero">Remettre à zéro</button></td></tr>`;
+  };
+  const taughtList = Object.keys(p.taught || {}).map(objectiveLabelShort).join(', ');
+  return `${p.declared && p.declared.reconnaissanceLettres ? '<p class="declared">Reconnaissance des lettres : <b>déclarée par le parent</b>, non observée dans l\u2019appli (elle ne compte pas dans les pourcentages).</p>' : ''}
+    <p class="help">Enseigné en découverte : ${taughtList || 'rien pour l\u2019instant'}. Acquis = au moins ${RULES.acquireMinItems} réponses sur ${RULES.acquireMinSessions} jours, ${Math.round(RULES.acquireRate * 100)} % réussies seul du premier coup sur les ${RULES.acquireWindow} dernières ; les réponses données juste après un modèle ne comptent pas. Une découverte n\u2019est jamais notée.</p>
+    <table class="notions"><thead><tr><th>Objectif</th><th>État</th><th>Suivi</th><th>Corriger</th></tr></thead><tbody>
+    ${Object.entries(groups).map(([c, list]) => `<tr class="group"><td colspan="4">${esc(COMPETENCES[c] || c)}</td></tr>${list.map(row).join('')}`).join('')}
+    </tbody></table>`;
+}
+function objectiveLabelShort(id) { return /^gp\./.test(id) ? objectiveLabel(`GP_DEC.${id}`).split(' → ')[0] : objectiveLabel(id); }
+
 function parentBody(p, persisted) {
+  if (parentTab === 'notions' && p.level === 'lecture') return missionNotionsHTML(p);
   if (parentTab === 'notions') {
     const ids = trackedIds(p);
     const und = new Set(undiagnosed(p));
@@ -477,8 +579,13 @@ function parentBody(p, persisted) {
   if (parentTab === 'historique') {
     if (!p.sessions.length) return '<p class="help">Aucune séance pour l\u2019instant.</p>';
     return `<table class="history"><thead><tr><th>Date</th><th>Activités</th></tr></thead><tbody>
-      ${[...p.sessions].reverse().slice(0, 60).map(se => `<tr><td>${fmtDate(se.d)}${se.start && se.end > se.start ? `<br><span class="why">${Math.max(1, Math.round((se.end - se.start) / 60000))} min</span>` : ''}</td><td>${se.activities.length ? se.activities.map(a => `<span class="hist-act ${a.score >= 80 ? 'ok' : 'ko'}">${esc(notionLabel(a.n))} · ${esc(ATELIERS[a.a].label)} · ${a.score} %${WHY_LABEL[a.why || (a.review ? 'revision' : 'v1')] ? ` · <span class="why">${WHY_LABEL[a.why || (a.review ? 'revision' : 'v1')]}</span>` : ''}</span>`).join('') : '<i>interrompue</i>'}</td></tr>`).join('')}
+      ${[...p.sessions].reverse().slice(0, 60).map(se => `<tr><td>${fmtDate(se.d)}${se.start && se.end > se.start ? `<br><span class="why">${Math.max(1, Math.round((se.end - se.start) / 60000))} min</span>` : ''}</td><td>${se.activities.length ? se.activities.map(a => `<span class="hist-act ${a.score >= 80 ? 'ok' : 'ko'}">${esc(a.defi || notionLabel(a.n))} · ${esc(a.a.split('+').map(atelierLabel).join(', '))} · ${a.score} %${WHY_LABEL[a.why || (a.review ? 'revision' : 'v1')] ? ` · <span class="why">${WHY_LABEL[a.why || (a.review ? 'revision' : 'v1')]}</span>` : ''}</span>`).join('') : '<i>interrompue</i>'}</td></tr>`).join('')}
     </tbody></table>`;
+  }
+  if (parentTab === 'exercices' && p.level === 'lecture') {
+    const m = currentMission(p);
+    return `<p class="help">Relancez un défi de la mission « ${esc(m.title)} ». Le contenu s\u2019adapte à ce qu\u2019il sait. Le résultat compte pour le suivi, mais ne donne pas de pièce de puzzle.</p>
+      <div class="replay-grid">${m.defis.map(d => `<div class="replay-row"><b>${d.num}. ${esc(d.title)}</b><button class="btn-small replay-defi" data-id="${d.id}">Lancer</button></div>`).join('')}</div>`;
   }
   if (parentTab === 'exercices') {
     const seen = trackedIds(p).filter(id => stateOf(p, id) !== 'nonabordee');
@@ -490,7 +597,7 @@ function parentBody(p, persisted) {
     return `<p class="help">Les bonshommes en haut de chaque exercice servent à noter l\u2019exercice (pas l\u2019enfant). Copiez la liste et collez-la dans la conversation avec Claude pour qu\u2019il corrige ce qui ne va pas.</p>
       <p><button class="btn copy-avis">Copier pour Claude</button> <button class="btn-small danger clear-avis">Effacer les avis</button> <span class="copied"></span></p>
       ${rs.length ? `<table class="history"><thead><tr><th>Date</th><th>Avis</th><th>Atelier</th><th>Notion</th><th>Question</th></tr></thead><tbody>
-        ${rs.map(r => `<tr><td>${r.d.split('-').reverse().join('/')}</td><td><span class="pill ${r.v === 'bien' ? 'acquise' : r.v === 'moyen' ? 'arevoir' : 'ko'}">${RATE_LABEL[r.v]}</span></td><td>${esc(ATELIERS[r.atelier] ? ATELIERS[r.atelier].label : r.atelier)}</td><td>${esc(notionLabel(r.notion))}</td><td>${r.q} : ${esc(r.detail)}</td></tr>`).join('')}
+        ${rs.map(r => `<tr><td>${r.d.split('-').reverse().join('/')}</td><td><span class="pill ${r.v === 'bien' ? 'acquise' : r.v === 'moyen' ? 'arevoir' : 'ko'}">${RATE_LABEL[r.v]}</span></td><td>${esc(atelierLabel(r.atelier))}</td><td>${esc(r.defi || notionLabel(r.notion))}</td><td>${r.q} : ${esc(r.detail)}</td></tr>`).join('')}
       </tbody></table>` : '<p class="help">Aucun avis pour l\u2019instant.</p>'}`;
   }
   // réglages
@@ -506,7 +613,7 @@ function parentBody(p, persisted) {
       ${store.get().profiles.map(x => `<div class="profile-edit"><input type="text" value="${esc(x.name)}" data-id="${x.id}" maxlength="20"><button class="btn-small rename" data-id="${x.id}">Renommer</button>
         <select class="level-select" data-id="${x.id}">${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${x.level === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <button class="btn-small danger reset" data-id="${x.id}">Effacer les progrès</button></div>`).join('')}
-      <p class="help">Niveau « Apprentissage de la lecture » : la reconnaissance des lettres est considérée comme sue ; les sons sont vérifiés par de courts diagnostics, puis les séances avancent vers les syllabes, la lecture et l\u2019écriture de mots. Niveau « Découverte des lettres » : sons des lettres un par un, premier son des mots, position du son.</p>
+      <p class="help">Niveau « Apprentissage de la lecture » : la reconnaissance des lettres est déclarée sue ; l\u2019enfant joue les missions conçues avec ChatGPT (mission 01 : A, M et la fusion « ma »), qui s\u2019adaptent aux sons qu\u2019il connaît. Niveau « Découverte des lettres » : sons des lettres un par un, premier son des mots, position du son.</p>
     </section>
     <section><h3>Installer sur la tablette</h3>
       <p>Dans Chrome : menu (trois points) puis « Ajouter à l\u2019écran d\u2019accueil » ou « Installer l\u2019application ». L\u2019appli s\u2019ouvre ensuite en plein écran et fonctionne sans Internet.</p>
@@ -515,6 +622,22 @@ function parentBody(p, persisted) {
 }
 
 function bindParent(p) {
+  app.querySelectorAll('.replay-defi').forEach(b => b.onclick = () => {
+    const m = currentMission(p);
+    const sid = `r${Date.now()}`;
+    const step = m.stepFor(p, { sid, done: [], shown: new Set(), trainDemo: false }, b.dataset.id);
+    if (!step) return alertBox('Ce défi n\u2019est pas encore disponible : ses prérequis ne sont pas remplis.', () => screenParent());
+    runStep(app, step, {
+      onRate: saveRating,
+      onQuit: () => screenParent(),
+      onDone: results => {
+        if (step.onResult) step.onResult(results);
+        recordAnswers(p, stepAnswers(step, results), { sid });
+        persist();
+        alertBox(`Résultat : ${Math.round(stepScore(step, results) * 100)} %`, () => screenParent());
+      },
+    });
+  });
   app.querySelectorAll('.set').forEach(b => b.onclick = () => {
     setNotionState(p, b.dataset.id, b.dataset.st);
     persist();

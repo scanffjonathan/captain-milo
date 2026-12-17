@@ -202,11 +202,12 @@ export const ATELIERS = {
 export const EPISODES = [
   {
     id: 'ep1',
-    title: 'La grande panne',
+    title: 'La ville dans le noir',
+    mission: 'mission.01.blackout', // fiche docs/mission-01-la-ville-dans-le-noir.md
     intro: [
-      'Catastrophe ! Le Docteur Panne a coupé l\u2019électricité de toute la ville.',
-      'Les maisons sont dans le noir et les robots sont en panne.',
-      'Captain Milo, à toi de jouer : rallume la ville !',
+      'Oh non ! Le Docteur Panne a coupé l\u2019électricité de toute la ville.',
+      'Les maisons sont dans le noir et le générateur ne fonctionne plus.',
+      'Captain Milo a besoin de toi pour retrouver les bonnes lettres, réparer les machines et rallumer la ville !',
     ],
     victory: 'Bravo ! Captain Milo a rallumé la ville. Le Docteur Panne s\u2019est enfui\u2026 pour l\u2019instant !',
     puzzleImage: 'img/puzzle-ep1.jpg', // image ChatGPT, format 3:2
@@ -288,12 +289,13 @@ export const RULES = {
   acquireMinSessions: 2,
   acquireWindow: 10,           // sur les 10 dernières preuves...
   acquireRate: 0.8,            // ...au moins 80 % réussies du premier coup, sans aide
-  acquireMinAteliers: 2,       // plusieurs types de défis quand la notion en a plusieurs
+  acquireMinAteliers: 1,       // référentiel : ne pas exiger plusieurs mécaniques quand une seule mesure l'objectif
+  minDistinctTargets: 2,       // objectifs agrégés (premier son, fusion…) : au moins 2 cibles différentes
   // Passage à « consolidée ».
   consolidateDays: 7,          // au moins 7 jours après l'acquisition...
-  consolidateItems: 3,         // ...3 nouvelles réussites autonomes
-  // Retour en acquisition : 2 erreurs parmi les 5 dernières preuves.
-  relapseWindow: 5,
+  consolidateItems: 2,         // ...2 nouvelles réussites autonomes
+  // Retour en acquisition : 2 erreurs autonomes parmi les 3 dernières preuves (une erreur isolée ne retire rien).
+  relapseWindow: 3,
   relapseErrors: 2,
   reviewIntervals: [1, 3, 7, 14, 30], // jours
   diagnosticSize: 6,           // sons testés par défi diagnostique

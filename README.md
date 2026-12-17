@@ -27,3 +27,11 @@ Sans image, un dessin vectoriel est utilisé.
 ## Licences
 
 Police Andika : SIL Open Font License 1.1 (SIL International).
+
+## Missions (depuis le 17/12/2026)
+
+- Documents de référence : `docs/cahier-des-charges-pedagogique.md`, `docs/referentiel-pedagogique.md`, une fiche par mission (`docs/mission-XX-*.md`), rédigés avec ChatGPT.
+- `js/referentiel.js` : identifiants stables des objectifs (gp.*, GP_DEC, GP_ENC, PH_INIT, OR_SYL, FUS, SYL_READ, SYL_ENC…).
+- `js/mechanics.js` : mini-jeux réutilisables (son d'une lettre, découverte, chasse au son, lettre mystère, son → lettre, train des syllabes, tri, emplacements, code, réponse orale). Ils ne contiennent aucun contenu.
+- `js/missions/mXX.js` : contenu d'une fiche et son parcours adaptatif (un défi à la fois) ; `js/missions/kit.js` : prérequis communs (son enseigné, « prêt », rotation des items).
+- Le niveau « lecture » joue les missions ; le niveau « lettres » garde les anciens ateliers (`js/ateliers.js`).

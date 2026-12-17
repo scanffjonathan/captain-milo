@@ -223,7 +223,7 @@ function questionsFor(item, p) {
   return qs;
 }
 
-const FACES = {
+export const FACES = {
   bien: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#8ce99a" stroke="#2b2b2b" stroke-width="2.5"/><circle cx="14" cy="16" r="2.2" fill="#2b2b2b"/><circle cx="26" cy="16" r="2.2" fill="#2b2b2b"/><path d="M12,24 Q20,32 28,24" fill="none" stroke="#2b2b2b" stroke-width="2.5" stroke-linecap="round"/></svg>',
   moyen: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#ffe066" stroke="#2b2b2b" stroke-width="2.5"/><circle cx="14" cy="16" r="2.2" fill="#2b2b2b"/><circle cx="26" cy="16" r="2.2" fill="#2b2b2b"/><path d="M13,26 L27,26" stroke="#2b2b2b" stroke-width="2.5" stroke-linecap="round"/></svg>',
   pasbien: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="#ffa8a8" stroke="#2b2b2b" stroke-width="2.5"/><circle cx="14" cy="16" r="2.2" fill="#2b2b2b"/><circle cx="26" cy="16" r="2.2" fill="#2b2b2b"/><path d="M12,29 Q20,21 28,29" fill="none" stroke="#2b2b2b" stroke-width="2.5" stroke-linecap="round"/></svg>',

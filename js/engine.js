@@ -1,6 +1,7 @@
 // Moteur : composition des séances, suivi des notions, révisions espacées, récompenses.
 import { LETTERS, WORDS, ATELIERS, GADGETS, RULES, EPISODES, LOOKALIKES, SYLLABLES, letterById, sylById, positionsFor, ALL_READ } from './content.js';
 import { notion } from './store.js';
+import { isAggregate, gadgetWorthy } from './referentiel.js';
 
 export function today(offsetDays = 0) {
   const d = new Date();
@@ -86,7 +87,7 @@ export function lectureUnlocked(p) { return readableWords(p).length >= 4; }
 // Une preuve = une réponse évaluée. Un même item répété dans une même séance ne compte qu'une fois.
 // Ne comptent pas : les anciens exercices de reconnaissance visuelle, les échecs au diagnostic
 // (le son n'avait pas encore été enseigné), les réponses antérieures à une remise à zéro.
-export function evidence(p, id) {
+export function evidence(p, id, { forAcquisition = false } = {}) {
   const n = p.notions[id] || {};
   const since = n.since || 0;
   const keys = new Set();
@@ -94,7 +95,9 @@ export function evidence(p, id) {
   for (const a of p.answers) {
     if (a.n !== id || (a.ts || 0) < since) continue;
     if (a.a === 'trouve' || a.a === 'majmin') continue;
+    if (a.disc || a.ni) continue;             // découverte non notée, réponse non interprétable
     if (a.diag && !a.ok) continue;
+    if (forAcquisition && a.near) continue;    // réponse juste après un modèle : entraînement, pas preuve
     if (a.item) {
       const k = `${a.sid}|${a.item}`;
       if (keys.has(k)) continue;
@@ -107,16 +110,18 @@ export function evidence(p, id) {
 export const autonomous = a => a.ok && !a.aide;
 
 export function acquisitionStatus(p, id) {
-  const ev = evidence(p, id);
+  const ev = evidence(p, id, { forAcquisition: true });
   const recent = ev.slice(-RULES.acquireWindow);
   const rate = recent.length ? recent.filter(autonomous).length / recent.length : 0;
   // Séances comptées sur des jours différents : deux séances le même jour ne valent qu'une.
   const sessions = new Set(ev.map(a => a.d)).size;
   const ateliers = new Set(ev.map(a => a.a)).size;
   const needAteliers = Math.min(RULES.acquireMinAteliers, Math.max(1, ateliersFor(id, p).length));
+  const targets = new Set(ev.filter(autonomous).map(a => a.t).filter(Boolean)).size;
+  const needTargets = isAggregate(id) ? RULES.minDistinctTargets : 0;
   const ok = ev.length >= RULES.acquireMinItems && sessions >= RULES.acquireMinSessions
-    && rate >= RULES.acquireRate && ateliers >= needAteliers;
-  return { items: ev.length, sessions, rate, ateliers, needAteliers, ok };
+    && rate >= RULES.acquireRate && ateliers >= needAteliers && targets >= needTargets;
+  return { items: ev.length, sessions, rate, ateliers, needAteliers, targets, needTargets, ok };
 }
 
 function daysBetween(a, b) { return Math.round((new Date(b) - new Date(a)) / 86400000); }
@@ -144,7 +149,7 @@ function evaluate(p, id, actAnswers) {
   const post = ev.filter(a => (a.ts || 0) > (n.acquiredTs || 0));
   // Plusieurs erreurs récentes : retour en acquisition.
   const last = post.slice(-RULES.relapseWindow);
-  if (last.filter(a => !autonomous(a)).length >= RULES.relapseErrors) {
+  if (last.filter(a => !a.ok).length >= RULES.relapseErrors) {
     n.state = 'enacquisition';
     n.due = null;
     n.step = 0;
@@ -342,6 +347,41 @@ export function recordActivity(p, item, score, answers, { countRewards = true, s
   if (result.success && countRewards && currentEpisode(p)) {
     result.piece = true;
     p.pieces = Math.min(RULES.puzzlePieces, p.pieces + 1);
+  }
+  return result;
+}
+
+// ---------- Enregistrement générique (missions) ----------
+// answers : [{ n, item, t, ok, aide, v, near, disc, ni, diag }] ; une entrée par objectif crédité.
+// Les catégories (review_acquired, practice, new, diagnostic) sont calculées d'après l'état avant la réponse.
+export function categoryOf(p, a) {
+  if (a.diag) return 'diagnostic';
+  const st = stateOf(p, a.n);
+  if (isAcq(st)) return 'review_acquired';
+  if (st === 'nonabordee') return 'new';
+  return 'practice';
+}
+export function recordAnswers(p, answers, { sid, mech }) {
+  const t = today();
+  const ts = Date.now();
+  const recorded = answers.map(a => {
+    const r = { d: t, ts, sid, n: a.n, a: a.mech || mech, item: a.item, ok: !!a.ok, cat: categoryOf(p, a) };
+    for (const k of ['t', 'aide', 'near', 'disc', 'ni', 'diag']) if (a[k]) r[k] = a[k];
+    if (a.v === 'parent') r.v = 'parent';
+    return r;
+  });
+  p.answers.push(...recorded);
+  if (p.answers.length > 8000) p.answers.splice(0, p.answers.length - 8000);
+  const result = { acquired: [], gadgets: [] };
+  for (const id of [...new Set(recorded.map(a => a.n))]) {
+    const n = notion(p, id);
+    if (recorded.some(a => a.n === id && a.disc) && n.state === 'nonabordee') { n.state = 'decouverte'; n.intro = t; }
+    if (n.state === 'nonabordee' && !evidence(p, id).length) continue;
+    n.lastSeen = t;
+    if (evaluate(p, id, recorded.filter(a => !a.disc && !a.ni))) {
+      result.acquired.push(id);
+      if (gadgetWorthy(id)) { const g = awardGadget(p, id); if (g) result.gadgets.push(g); }
+    }
   }
   return result;
 }

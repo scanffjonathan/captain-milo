@@ -1,8 +1,9 @@
 // Fonctionnement hors ligne : réseau d'abord (pour recevoir les mises à jour), cache sinon.
-const CACHE = 'captain-milo-v9';
+const CACHE = 'captain-milo-v10';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/store.js', 'js/content.js', 'js/engine.js', 'js/ateliers.js', 'js/art.js', 'js/sound.js',
+  'js/mechanics.js', 'js/referentiel.js', 'js/missions/index.js', 'js/missions/kit.js', 'js/missions/m01.js',
   'fonts/andika-400.woff2', 'fonts/andika-700.woff2', 'icons/icon-192.png', 'icons/icon-512.png', 'img/puzzle-ep1.jpg',
 ];
 
