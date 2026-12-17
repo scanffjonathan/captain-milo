@@ -106,11 +106,40 @@ export const WORDS = {
   xylophone: { label: 'xylophone', syl: 3, countable: false },
   yoyo: { label: 'yoyo', syl: 2, countable: true },
   radio: { label: 'radio', syl: 3, countable: true },
+  pile: { label: 'pile', syl: 1, countable: false },
+  tulipe: { label: 'tulipe', syl: 2, countable: false },
+  cube: { label: 'cube', syl: 1, countable: false },
+  piano: { label: 'piano', syl: 3, countable: true },
+  sofa: { label: 'sofa', syl: 2, countable: true },
+  tutu: { label: 'tutu', syl: 2, countable: true },
+  cafe: { label: 'café', syl: 2, countable: true },
 };
+
+// Mots à lire : écrits avec des sons simples, découpés en lettres-sons (les lettres muettes comptent).
+// Un mot devient lisible quand toutes ses lettres ont été vues.
+export const READ_WORDS = {
+  moto: ['m', 'o', 't', 'o'], velo: ['v', 'é', 'l', 'o'], lune: ['l', 'u', 'n', 'e'], tomate: ['t', 'o', 'm', 'a', 't', 'e'],
+  banane: ['b', 'a', 'n', 'a', 'n', 'e'], domino: ['d', 'o', 'm', 'i', 'n', 'o'], radio: ['r', 'a', 'd', 'i', 'o'],
+  kiwi: ['k', 'i', 'w', 'i'], yoyo: ['y', 'o', 'y', 'o'], zero: ['z', 'é', 'r', 'o'], robot: ['r', 'o', 'b', 'o', 't'],
+  lit: ['l', 'i', 't'], nid: ['n', 'i', 'd'], de: ['d', 'é'], epee: ['é', 'p', 'é', 'e'], fusee: ['f', 'u', 's', 'é', 'e'],
+  pile: ['p', 'i', 'l', 'e'], tulipe: ['t', 'u', 'l', 'i', 'p', 'e'], cube: ['c', 'u', 'b', 'e'], piano: ['p', 'i', 'a', 'n', 'o'],
+  sofa: ['s', 'o', 'f', 'a'], tutu: ['t', 'u', 't', 'u'], cafe: ['c', 'a', 'f', 'é'],
+};
+
+// Syllabes : une notion par consonne (ma, mi, mo...). Débloquée quand la consonne a été vue.
+const SYL_CONS = ['m', 'l', 's', 'f', 'r', 'n', 'v', 'ch', 'j', 'z', 'p', 't', 'b', 'd', 'c', 'g'];
+const SYL_VOWELS = ['a', 'i', 'o', 'u', 'é', 'e'];
+export const SYLLABLES = SYL_CONS.map(c => ({
+  id: `syl-${c}`,
+  cons: c,
+  // c et g : seulement avec a, o, u (sinon le son change)
+  items: SYL_VOWELS.filter(v => !((c === 'c' || c === 'g') && ['i', 'é', 'e'].includes(v))).map(v => ({ text: c + v, cons: c, vowel: v })),
+}));
 
 // Compétences suivies comme des notions.
 export const SKILLS = [
   { id: 'syllabes', label: 'Compter les syllabes' },
+  { id: 'lecture', label: 'Lire des mots' },
 ];
 
 // Les 6 ateliers de la V1.
@@ -121,7 +150,10 @@ export const ATELIERS = {
   imageLettre: { label: 'Image → lettre', needsWords: true },
   lettreImage: { label: 'Lettre → image', needsWords: true },
   syllabes: { label: 'Compte les syllabes', needsWords: false },
-};
+  entendsSyl: { label: 'Entends la syllabe', needsWords: false },
+  fabrique: { label: 'Fabrique la syllabe', needsWords: false },
+  lisMot: { label: 'Lis le mot', needsWords: false },
+}; // « trouve » reste listé pour l'historique, il n'est plus proposé.
 
 // Épisodes. puzzleImage : chemin d'une image (ChatGPT) ; si absente, le dessin vectoriel est utilisé.
 export const EPISODES = [
@@ -144,10 +176,10 @@ export const EPISODES = [
 export const GADGETS = [
   { id: 'epee', label: 'Épée', slot: 'main' },
   { id: 'cos-orange', label: 'Costume orange', slot: 'costume', color: '#f08a24' },
-  { id: 'bandana-rouge', label: 'Bandana rouge', slot: 'tete', color: '#d93b3b' },
+  { id: 'bandana-rouge', label: 'Bandana rouge', slot: 'tete', kind: 'bandana', color: '#d93b3b' },
   { id: 'pistolet', label: 'Pistolet laser', slot: 'main' },
   { id: 'chapeau-cowboy', label: 'Chapeau de cowboy', slot: 'tete' },
-  { id: 'cape-jaune', label: 'Cape jaune', slot: 'dos', color: '#f5c518' },
+  { id: 'cape-jaune', label: 'Cape jaune', slot: 'dos', kind: 'cape', color: '#f5c518' },
   { id: 'bouclier', label: 'Bouclier', slot: 'bras' },
   { id: 'cos-violet', label: 'Costume violet', slot: 'costume', color: '#7b4fc9' },
   { id: 'casque-pilote', label: 'Casque de pilote', slot: 'tete' },
@@ -163,8 +195,8 @@ export const GADGETS = [
   { id: 'cos-argent', label: 'Costume argent', slot: 'costume', color: '#9aa7b5' },
   { id: 'lampe', label: 'Lampe torche', slot: 'main' },
   { id: 'couronne', label: 'Couronne', slot: 'tete' },
-  { id: 'cape-verte', label: 'Cape verte', slot: 'dos', color: '#2fa36b' },
-  { id: 'bandana-bleu', label: 'Bandana bleu', slot: 'tete', color: '#2f6fd6' },
+  { id: 'cape-verte', label: 'Cape verte', slot: 'dos', kind: 'cape', color: '#2fa36b' },
+  { id: 'bandana-bleu', label: 'Bandana bleu', slot: 'tete', kind: 'bandana', color: '#2f6fd6' },
   { id: 'baguette', label: 'Bâton lumineux', slot: 'main' },
   { id: 'cos-jaune', label: 'Costume jaune', slot: 'costume', color: '#e8b70f' },
   { id: 'ceinture-or', label: 'Ceinture dorée', slot: 'ceinture' },
@@ -172,6 +204,22 @@ export const GADGETS = [
   { id: 'sac-dos', label: 'Sac à dos', slot: 'dos' },
   { id: 'cos-rouge', label: 'Costume rouge', slot: 'costume', color: '#c8323a' },
   { id: 'trident', label: 'Trident', slot: 'main' },
+  { id: 'cape-violette', label: 'Cape violette', slot: 'dos', kind: 'cape', color: '#7b4fc9' },
+  { id: 'cos-rose', label: 'Costume rose', slot: 'costume', color: '#e8649a' },
+  { id: 'bandana-vert', label: 'Bandana vert', slot: 'tete', kind: 'bandana', color: '#2fa36b' },
+  { id: 'bouclier-vert', label: 'Bouclier vert', slot: 'bras', kind: 'bouclier', color: '#2fa36b' },
+  { id: 'casquette-bleue', label: 'Casquette bleue', slot: 'tete', kind: 'casquette', color: '#2f6fd6' },
+  { id: 'cape-orange', label: 'Cape orange', slot: 'dos', kind: 'cape', color: '#f08a24' },
+  { id: 'cos-bleu', label: 'Costume bleu ciel', slot: 'costume', color: '#4dabf7' },
+  { id: 'lunettes-rouges', label: 'Lunettes rouges', slot: 'tete', kind: 'lunettes', color: '#ff6b6b' },
+  { id: 'bandana-jaune', label: 'Bandana jaune', slot: 'tete', kind: 'bandana', color: '#f5c518' },
+  { id: 'cape-bleue', label: 'Cape bleue', slot: 'dos', kind: 'cape', color: '#2f6fd6' },
+  { id: 'cos-blanc', label: 'Costume blanc', slot: 'costume', color: '#eef1f4' },
+  { id: 'cowboy-noir', label: 'Chapeau de cowboy noir', slot: 'tete', kind: 'chapeau-cowboy', color: '#3a3a3a' },
+  { id: 'casquette-verte', label: 'Casquette verte', slot: 'tete', kind: 'casquette', color: '#2fa36b' },
+  { id: 'cape-noire', label: 'Cape noire', slot: 'dos', kind: 'cape', color: '#2b2d3a' },
+  { id: 'bandana-noir', label: 'Bandana noir', slot: 'tete', kind: 'bandana', color: '#2b2d3a' },
+  { id: 'cos-marron', label: 'Costume marron', slot: 'costume', color: '#8b5a2b' },
 ];
 
 // Réglages pédagogiques.
@@ -188,8 +236,11 @@ export const RULES = {
 };
 
 export function letterById(id) { return LETTERS.find(l => l.id === id); }
-export function allNotionIds() { return [...LETTERS.map(l => l.id), ...SKILLS.map(s => s.id)]; }
+export function allNotionIds() { return [...LETTERS.map(l => l.id), ...SYLLABLES.map(s => s.id), ...SKILLS.map(s => s.id)]; }
+export function sylById(id) { return SYLLABLES.find(s => s.id === id); }
 export function notionLabel(id) {
+  const sy = sylById(id);
+  if (sy) return `Syllabes ${sy.items.slice(0, 3).map(i => i.text).join(', ')}\u2026`;
   const l = letterById(id);
   if (l) return `${l.upper} ${l.lower}`;
   const s = SKILLS.find(s => s.id === id);

@@ -14,8 +14,7 @@ const svg = (vb, body, cls = '') => `<svg class="${cls}" viewBox="${vb}" xmlns="
 function gadgetById(id) { return GADGETS.find(g => g.id === id); }
 
 const BACK = {
-  'cape-jaune': g => cape(g.color),
-  'cape-verte': g => cape(g.color),
+  cape: g => cape(g.color),
   reacteur: () => `<g stroke="${INK}" stroke-width="2.5">
     <path d="M60,165 L66,190 L72,165Z" fill="#ff9f1c"/><path d="M128,165 L134,190 L140,165Z" fill="#ff9f1c"/>
     <path d="M63,165 L66,180 L69,165Z" fill="#ffe066" stroke="none"/><path d="M131,165 L134,180 L137,165Z" fill="#ffe066" stroke="none"/>
@@ -37,19 +36,18 @@ const FRONT_BACK = {
 };
 
 const HEAD = {
-  'bandana-rouge': g => bandana(g.color),
-  'bandana-bleu': g => bandana(g.color),
-  'chapeau-cowboy': () => `<g stroke="${INK}" stroke-width="2.5" fill="#a0632e">
-    <path d="M76,40 Q76,10 92,14 Q100,20 108,14 Q124,10 124,40Z"/><rect x="77" y="31" width="46" height="6" fill="#5c3313"/>
+  bandana: g => bandana(g.color),
+  'chapeau-cowboy': g => `<g stroke="${INK}" stroke-width="2.5" fill="${g.color || '#a0632e'}">
+    <path d="M76,40 Q76,10 92,14 Q100,20 108,14 Q124,10 124,40Z"/><rect x="77" y="31" width="46" height="6" fill="${g.color ? '#c8323a' : '#5c3313'}"/>
     <ellipse cx="100" cy="40" rx="48" ry="8"/></g>`,
   'casque-pilote': () => `<g stroke="${INK}" stroke-width="2.5">
     <path d="M68,66 Q66,26 100,26 Q134,26 132,66 L124,66 Q124,38 100,38 Q76,38 76,66Z" fill="#8b5a2b"/>
     <path d="M68,62 L66,80 L76,78 L76,62Z" fill="#8b5a2b"/><path d="M132,62 L134,80 L124,78 L124,62Z" fill="#8b5a2b"/>
     <rect x="74" y="34" width="52" height="5" fill="#5c3313"/>
     <circle cx="88" cy="38" r="9" fill="#9ad7ff"/><circle cx="112" cy="38" r="9" fill="#9ad7ff"/></g>`,
-  lunettes: () => `<g stroke="${INK}" stroke-width="2.5">
+  lunettes: g => `<g stroke="${INK}" stroke-width="2.5">
     <path d="M70,62 L130,62" stroke="#444" stroke-width="5"/>
-    <circle cx="89" cy="63" r="10" fill="#7cf0a0" fill-opacity="0.85"/><circle cx="111" cy="63" r="10" fill="#7cf0a0" fill-opacity="0.85"/>
+    <circle cx="89" cy="63" r="10" fill="${g.color || '#7cf0a0'}" fill-opacity="0.85"/><circle cx="111" cy="63" r="10" fill="${g.color || '#7cf0a0'}" fill-opacity="0.85"/>
     <path d="M85,59 L88,57 M107,59 L110,57" stroke="#fff" stroke-width="2"/></g>`,
   'chapeau-pirate': () => `<g stroke="${INK}" stroke-width="2.5">
     <path d="M56,44 Q70,4 100,10 Q130,4 144,44 Q100,32 56,44Z" fill="#222"/>
@@ -57,7 +55,7 @@ const HEAD = {
   couronne: () => `<g stroke="${INK}" stroke-width="2.5">
     <path d="M74,38 L72,14 L86,26 L100,8 L114,26 L128,14 L126,38Z" fill="#ffcf33"/>
     <circle cx="100" cy="28" r="4" fill="#e63946"/><circle cx="84" cy="32" r="3" fill="#2a9df4"/><circle cx="116" cy="32" r="3" fill="#2a9df4"/></g>`,
-  casquette: () => `<g stroke="${INK}" stroke-width="2.5" fill="#e63946">
+  casquette: g => `<g stroke="${INK}" stroke-width="2.5" fill="${g.color || '#e63946'}">
     <path d="M72,48 Q70,24 100,24 Q130,24 128,48Z"/><path d="M118,46 Q140,42 152,48 Q140,54 120,52Z"/>
     <circle cx="100" cy="25" r="3" fill="#fff"/></g>`,
 };
@@ -94,8 +92,8 @@ const HAND = {
 };
 
 const ARM = {
-  bouclier: () => `<g stroke="${INK}" stroke-width="2.5"><circle cx="40" cy="160" r="24" fill="#d93b3b"/>
-    <circle cx="40" cy="160" r="16" fill="#fff"/><circle cx="40" cy="160" r="8" fill="#d93b3b"/></g>`,
+  bouclier: g => `<g stroke="${INK}" stroke-width="2.5"><circle cx="40" cy="160" r="24" fill="${g.color || '#d93b3b'}"/>
+    <circle cx="40" cy="160" r="16" fill="#fff"/><circle cx="40" cy="160" r="8" fill="${g.color || '#d93b3b'}"/></g>`,
   'bouclier-etoile': () => `<g stroke="${INK}" stroke-width="2.5"><circle cx="40" cy="160" r="24" fill="#2f6fd6"/>
     <path d="${starPath(40, 160, 14, 6)}" fill="#ffd23f"/></g>`,
 };
@@ -121,7 +119,9 @@ export function starPath(cx, cy, r, r2, n = 5) {
 
 function draw(map, id) {
   const g = gadgetById(id);
-  return g && map[id] ? map[id](g) : '';
+  if (!g) return '';
+  const fn = map[id] || map[g.kind];
+  return fn ? fn(g) : '';
 }
 
 export function miloSVG(equipped = {}, cls = 'milo') {
@@ -292,6 +292,13 @@ const W = {
   xylophone: `${['#e03131', '#ff922b', '#fab005', '#40c057', '#1c7ed6', '#7048e8'].map((c, i) => `<rect x="${12 + i * 13}" y="${24 + i * 4}" width="11" height="${60 - i * 8}" rx="3" fill="${c}" ${S}/>`).join('')}<path d="M70,14 L92,4 M76,24 L96,18" stroke="#8b5a2b" stroke-width="3"/><circle cx="92" cy="4" r="4" fill="#e03131"/><circle cx="96" cy="18" r="4" fill="#e03131"/>`,
   yoyo: `<path d="M50,0 L50,40" stroke="${INK}" stroke-width="2.5"/><path d="M50,0 Q60,4 56,12" fill="none" stroke="${INK}" stroke-width="2"/><circle cx="50" cy="62" r="30" fill="#e03131" ${S}/><circle cx="50" cy="62" r="18" fill="#ff8787" ${S}/><circle cx="50" cy="62" r="5" fill="#fff" ${S}/>`,
   radio: `<line x1="66" y1="30" x2="86" y2="6" stroke="${INK}" stroke-width="3"/><rect x="10" y="30" width="80" height="54" rx="8" fill="#e8590c" ${S}/><circle cx="34" cy="57" r="16" fill="#343a40" ${S}/><circle cx="34" cy="57" r="6" fill="#868e96"/><rect x="58" y="42" width="24" height="10" fill="#fff3bf" ${S}/><circle cx="64" cy="68" r="5" fill="#343a40"/><circle cx="78" cy="68" r="5" fill="#343a40"/>`,
+  pile: `<rect x="34" y="14" width="12" height="8" fill="#adb5bd" ${S}/><rect x="26" y="20" width="28" height="70" rx="5" fill="#343a40" ${S}/><rect x="26" y="20" width="28" height="22" rx="5" fill="#fab005" ${S}/><path d="M66,30 L66,44 M59,37 L73,37" stroke="#e03131" stroke-width="4"/><path d="M60,70 L72,70" stroke="${INK}" stroke-width="4"/>`,
+  tulipe: `<path d="M50,52 L50,94" stroke="#2b8a3e" stroke-width="5"/><path d="M50,78 Q30,60 26,72 Q34,84 50,84Z M50,74 Q70,58 74,68 Q66,80 50,80Z" fill="#40c057" ${S}/><path d="M30,20 L40,32 L50,14 L60,32 L70,20 L68,44 Q64,56 50,56 Q36,56 32,44Z" fill="#e64980" ${S}/>`,
+  cube: `<path d="M20,34 L50,20 L80,34 L50,48Z" fill="#ffd43b" ${S}/><path d="M20,34 L50,48 L50,84 L20,70Z" fill="#fab005" ${S}/><path d="M80,34 L50,48 L50,84 L80,70Z" fill="#f08c00" ${S}/>`,
+  piano: `<rect x="10" y="22" width="80" height="44" rx="4" fill="#343a40" ${S}/><rect x="16" y="46" width="68" height="18" fill="#fff" ${S}/>${[24, 32, 40, 48, 56, 64, 72].map(x => `<line x1="${x}" y1="46" x2="${x}" y2="64" stroke="${INK}" stroke-width="1.5"/>`).join('')}${[22, 30, 46, 54, 62, 78].map(x => `<rect x="${x - 2}" y="46" width="5" height="10" fill="${INK}"/>`).join('')}<rect x="16" y="66" width="6" height="22" fill="#343a40"/><rect x="78" y="66" width="6" height="22" fill="#343a40"/>`,
+  sofa: `<rect x="18" y="30" width="64" height="30" rx="8" fill="#e8590c" ${S}/><rect x="8" y="44" width="16" height="32" rx="6" fill="#d9480f" ${S}/><rect x="76" y="44" width="16" height="32" rx="6" fill="#d9480f" ${S}/><rect x="22" y="54" width="56" height="22" rx="4" fill="#ff922b" ${S}/><line x1="50" y1="54" x2="50" y2="76" stroke="${INK}" stroke-width="2"/><rect x="14" y="76" width="6" height="10" fill="#5c3313"/><rect x="80" y="76" width="6" height="10" fill="#5c3313"/>`,
+  tutu: `<rect x="34" y="28" width="32" height="12" rx="3" fill="#f783ac" ${S}/><path d="M34,40 Q10,52 8,60 Q20,58 26,62 Q30,56 38,62 Q42,56 50,62 Q58,56 62,62 Q70,56 74,62 Q80,58 92,60 Q90,52 66,40Z" fill="#fcc2d7" ${S}/><path d="M22,54 L30,46 M40,58 L44,46 M60,58 L56,46 M78,54 L70,46" stroke="#f783ac" stroke-width="2"/>`,
+  cafe: `<ellipse cx="46" cy="84" rx="38" ry="7" fill="#e9ecef" ${S}/><path d="M68,44 Q86,44 84,58 Q82,70 66,70" fill="none" stroke="${INK}" stroke-width="5"/><path d="M18,36 L74,36 L70,74 Q66,82 46,82 Q26,82 22,74Z" fill="#fff" ${S}/><ellipse cx="46" cy="38" rx="27" ry="4" fill="#6b3e1a"/><path d="M36,28 Q32,20 38,14 M50,28 Q46,20 52,14" fill="none" stroke="#adb5bd" stroke-width="2.5"/>`,
 };
 
 export function wordSVG(word, cls = 'word-img') {

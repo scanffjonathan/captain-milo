@@ -1,5 +1,5 @@
 // Moteur : composition des séances, suivi des notions, révisions espacées, récompenses.
-import { LETTERS, SKILLS, WORDS, ATELIERS, GADGETS, RULES, EPISODES, LOOKALIKES, letterById } from './content.js';
+import { LETTERS, SKILLS, WORDS, ATELIERS, GADGETS, RULES, EPISODES, LOOKALIKES, SYLLABLES, READ_WORDS, letterById, sylById } from './content.js';
 import { notion } from './store.js';
 
 export function today(offsetDays = 0) {
@@ -24,6 +24,8 @@ export function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; 
 // Ateliers possibles pour une notion.
 export function ateliersFor(notionId) {
   if (notionId === 'syllabes') return ['syllabes'];
+  if (notionId === 'lecture') return ['lisMot'];
+  if (sylById(notionId)) return ['entendsSyl', 'fabrique'];
   const l = letterById(notionId);
   if (!l) return [];
   // « Trouve la lettre » (simple comparaison de formes) est retiré : trop facile à 5 ans.
@@ -50,9 +52,35 @@ export function focusNotions(p) {
   return out;
 }
 
+const stateOf = (p, id) => (p.notions[id] || {}).state || 'jamais';
+const isNew = (p, id) => ['jamais', 'encours'].includes(stateOf(p, id));
+
+// Syllabes : débloquées quand la consonne a été vue et qu'au moins 3 voyelles ont été vues.
+export function sylUnlocked(p, sy) {
+  const vowelsSeen = ['a', 'i', 'o', 'u', 'é'].filter(v => stateOf(p, v) !== 'jamais').length;
+  return stateOf(p, sy.cons) !== 'jamais' && vowelsSeen >= 3;
+}
+export function sylItemsFor(p, sy) {
+  const ok = sy.items.filter(it => stateOf(p, it.vowel) !== 'jamais');
+  return ok.length >= 2 ? ok : sy.items;
+}
+export function sylFocus(p) {
+  return SYLLABLES.filter(sy => sylUnlocked(p, sy) && isNew(p, sy.id)).slice(0, 2).map(sy => sy.id);
+}
+
+// Mots lisibles : toutes leurs lettres ont été vues.
+export function readableWords(p) {
+  return Object.keys(READ_WORDS).filter(w => READ_WORDS[w].every(l => stateOf(p, l) !== 'jamais'));
+}
+export function lectureUnlocked(p) { return readableWords(p).length >= 4; }
+
+function allTracked() {
+  return [...LETTERS.map(l => l.id), ...SYLLABLES.map(s => s.id), ...SKILLS.map(s => s.id)];
+}
+
 function reviewCandidates(p, exclude) {
   const t = today();
-  const ids = [...LETTERS.map(l => l.id), ...SKILLS.map(s => s.id)].filter(id => !exclude.includes(id));
+  const ids = allTracked().filter(id => !exclude.includes(id));
   const due = ids.filter(id => {
     const n = p.notions[id];
     if (!n) return false;
@@ -62,7 +90,7 @@ function reviewCandidates(p, exclude) {
     if (na.state !== nb.state) return na.state === 'arevoir' ? -1 : 1;
     return (na.due || '').localeCompare(nb.due || '');
   });
-  // Sinon : tirage au hasard parmi les notions déjà vues (en priorité les moins récentes).
+  // Sinon : tirage au hasard parmi les notions déjà vues.
   const others = shuffle(ids.filter(id => seen(p, id) && !due.includes(id)));
   return { due, others };
 }
@@ -78,42 +106,64 @@ function chooseAtelier(p, notionId, usedInSession) {
   return pick(fresh.length ? fresh : list);
 }
 
-// Compose une séance : ~70 % de nouveau, ~30 % de révisions.
+function dueSkill(p, id) {
+  const n = p.notions[id];
+  return !n || n.state === 'jamais' || n.state === 'encours' || n.state === 'arevoir'
+    || (n.state === 'acquise' && n.due && n.due <= today());
+}
+
+// Compose une séance : ~70 % de nouveau (lettres, syllabes, mots), ~30 % de révisions.
 export function buildSession(p) {
   const total = RULES.activitiesPerSession;
-  const focus = focusNotions(p);
-  const items = [];
-  const syl = p.notions.syllabes;
-  const sylDue = !syl || syl.state === 'jamais' || syl.state === 'encours' || syl.state === 'arevoir'
-    || (syl.state === 'acquise' && syl.due && syl.due <= today());
+  const letters = focusNotions(p);
+  const syls = sylFocus(p);
+  const lecture = lectureUnlocked(p) && dueSkill(p, 'lecture');
+  const count = dueSkill(p, 'syllabes');
+  const newIds = [...letters, ...syls, 'syllabes', 'lecture'];
 
-  const { due, others } = reviewCandidates(p, [...focus, 'syllabes']);
-  let nbReview = Math.round(total * RULES.reviewShare); // 2 sur 5
-  const reviewPool = [...due, ...others];
-  nbReview = Math.min(nbReview, reviewPool.length);
-  if (due.length === 0 && nbReview > 1) nbReview = 1; // rien d'urgent : une seule révision au hasard
+  const { due, others } = reviewCandidates(p, newIds);
+  let nbReview = Math.min(Math.round(total * RULES.reviewShare), due.length + others.length);
+  if (due.length === 0 && nbReview > 1) nbReview = 1;
+  const reviews = [...due, ...others].slice(0, nbReview);
 
-  const reviews = reviewPool.slice(0, nbReview);
-  let nbNew = total - reviews.length - (sylDue ? 1 : 0);
+  // Le nouveau, à tour de rôle : syllabes en priorité, puis mots, lettres, comptage.
+  const lanes = [];
+  if (syls.length) lanes.push({ ids: syls, max: 2 });
+  if (lecture) lanes.push({ ids: ['lecture'], max: 1 });
+  if (letters.length) lanes.push({ ids: letters, max: 3 });
+  if (count) lanes.push({ ids: ['syllabes'], max: 1 });
   const news = [];
-  for (let i = 0; i < nbNew; i++) {
-    if (focus.length) news.push(focus[i % focus.length]);
-    else if (reviewPool[nbReview + i]) news.push(reviewPool[nbReview + i]);
+  const used = lanes.map(() => 0);
+  const slots = total - reviews.length;
+  let guard = 0;
+  while (news.length < slots && lanes.length && guard++ < 50) {
+    let added = false;
+    lanes.forEach((lane, i) => {
+      if (news.length < slots && used[i] < lane.max) {
+        news.push(lane.ids[used[i] % lane.ids.length]);
+        used[i]++;
+        added = true;
+      }
+    });
+    if (!added) break;
   }
+  // Encore de la place : on complète avec les syllabes ou les lettres en cours.
+  const filler = [...syls, ...letters];
+  for (let i = 0; news.length < slots && filler.length && i < 10; i++) news.push(filler[i % filler.length]);
+  // S'il reste de la place (tout est presque acquis) : plus de révisions.
+  const extra = [...due, ...others].slice(nbReview, nbReview + (slots - news.length));
 
-  // Ordre : nouveau, révision, nouveau, syllabes, ...
   const queue = [];
-  const nq = [...news], rq = [...reviews];
+  const nq = [...news], rq = [...reviews, ...extra];
   while (nq.length || rq.length) {
+    if (nq.length) queue.push({ notion: nq.shift(), review: false });
     if (nq.length) queue.push({ notion: nq.shift(), review: false });
     if (rq.length) queue.push({ notion: rq.shift(), review: true });
   }
-  if (sylDue) {
-    const sylItem = { notion: 'syllabes', review: !!syl && (syl.state === 'acquise' || syl.state === 'arevoir') };
-    queue.splice(Math.min(3, queue.length), 0, sylItem);
-  }
-
+  const items = [];
   for (const q of queue.slice(0, total)) {
+    const st = stateOf(p, q.notion);
+    if (st === 'acquise' || st === 'arevoir') q.review = true;
     q.atelier = chooseAtelier(p, q.notion, items);
     items.push(q);
   }

@@ -1,7 +1,7 @@
 // Écrans de l'application.
 import * as store from './store.js';
 import * as sound from './sound.js';
-import { LETTERS, SKILLS, GADGETS, EPISODES, ATELIERS, RULES, notionLabel } from './content.js';
+import { GADGETS, EPISODES, ATELIERS, RULES, notionLabel, allNotionIds } from './content.js';
 import { buildSession, recordActivity, currentEpisode, puzzleComplete, finishEpisode, setNotionState, ateliersFor, today, shuffle } from './engine.js';
 import { runActivity } from './ateliers.js';
 import { miloSVG, gadgetIconSVG, sceneSVG } from './art.js';
@@ -179,6 +179,7 @@ function nextActivity() {
   if (!session || session.index >= session.items.length) return screenRewards();
   const item = session.items[session.index];
   runActivity(app, item, {
+    profile: p,
     index: session.index,
     total: session.items.length,
     onQuit: () => screenRewards(),
@@ -417,7 +418,7 @@ function exportAge() {
 
 function parentBody(p, persisted) {
   if (parentTab === 'notions') {
-    const rows = [...LETTERS.map(l => l.id), ...SKILLS.map(x => x.id)].map(id => {
+    const rows = allNotionIds().map(id => {
       const n = p.notions[id] || { state: 'jamais', wins: [] };
       const ans = p.answers.filter(a => a.n === id);
       const rate = ans.length ? Math.round(100 * ans.filter(a => a.ok).length / ans.length) : null;
@@ -442,7 +443,7 @@ function parentBody(p, persisted) {
     </tbody></table>`;
   }
   if (parentTab === 'exercices') {
-    const seen = [...LETTERS.map(l => l.id), ...SKILLS.map(x => x.id)].filter(id => p.notions[id] && p.notions[id].state !== 'jamais');
+    const seen = allNotionIds().filter(id => p.notions[id] && p.notions[id].state !== 'jamais');
     return `<p class="help">Relancez n\u2019importe quel exercice déjà vu. Le résultat compte pour le suivi, mais ne donne pas de pièce de puzzle.</p>
       ${seen.length ? `<div class="replay-grid">${seen.map(id => `<div class="replay-row"><b>${esc(notionLabel(id))}</b>${ateliersFor(id).map(a => `<button class="btn-small replay" data-id="${id}" data-a="${a}">${esc(ATELIERS[a].label)}</button>`).join('')}</div>`).join('')}</div>` : '<p class="help">Aucun exercice vu pour l\u2019instant.</p>'}`;
   }
@@ -473,6 +474,7 @@ function bindParent(p) {
   app.querySelectorAll('.replay').forEach(b => b.onclick = () => {
     const item = { notion: b.dataset.id, atelier: b.dataset.a, review: true };
     runActivity(app, item, {
+      profile: p,
       onQuit: () => screenParent(),
       onDone: (score, answers) => {
         recordActivity(p, item, score, answers, { countRewards: false });

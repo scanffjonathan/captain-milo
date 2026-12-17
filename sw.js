@@ -1,5 +1,5 @@
 // Fonctionnement hors ligne : réseau d'abord (pour recevoir les mises à jour), cache sinon.
-const CACHE = 'captain-milo-v4';
+const CACHE = 'captain-milo-v5';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/store.js', 'js/content.js', 'js/engine.js', 'js/ateliers.js', 'js/art.js', 'js/sound.js',
