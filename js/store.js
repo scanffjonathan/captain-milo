@@ -2,16 +2,17 @@
 import { allNotionIds } from './content.js';
 
 const KEY = 'captain-milo-v1';
-const VERSION = 1;
+const VERSION = 2;
 
 function newProfile(id, name, level = 'lecture') {
   return {
     id,
     name,
     level,              // 'lecture' ou 'lettres'
-    notions: {},        // id -> { state, wins: [dates], lastSeen, due, step }
-    answers: [],        // { d, n, a, ok, tries }
-    sessions: [],       // { d, activities: [{ n, a, score, review }] }
+    notions: {},        // id -> { state, intro, lastSeen, acquiredAt, acquiredTs, due, step, diag, since, relapses }
+    answers: [],        // { d, ts, sid, n, a, item, ok, tries, aide?, v?, diag? }
+    sessions: [],       // { d, sid, start, end, activities: [{ n, a, score, why }] }
+    declared: level === 'lecture' ? { reconnaissanceLettres: true } : {}, // déclaré par le parent, non observé
     episode: 0,         // index de l'épisode en cours
     introSeen: false,
     pieces: 0,          // pièces du puzzle en cours
@@ -50,7 +51,31 @@ function migrate(s) {
   const base = defaultState();
   const out = { ...base, ...s };
   out.profiles = s.profiles.map((p, i) => ({ ...newProfile(p.id || `p${i + 1}`, p.name || `Enfant ${i + 1}`, i === 0 ? 'lecture' : 'lettres'), ...p }));
+  if ((s.version || 1) < 2) out.profiles.forEach(migrateV2);
+  out.version = VERSION;
   return out;
+}
+
+// V1 -> V2 (cahier des charges pédagogique) : 5 états, preuves datées, sons à diagnostiquer au niveau lecture.
+const LETTER_IDS = new Set(['a', 'i', 'o', 'u', 'e', 'é', 'm', 'l', 's', 'f', 'r', 'n', 'v', 'ch', 'j', 'z', 'p', 't', 'b', 'd', 'c', 'g', 'h', 'k', 'q', 'w', 'x', 'y']);
+function migrateV2(p) {
+  const now = Date.now();
+  const t = new Date().toISOString().slice(0, 10);
+  const notions = {};
+  for (const [id, n] of Object.entries(p.notions || {})) {
+    // Niveau lecture : les sons des lettres n'avaient jamais été vérifiés, ils passent au diagnostic.
+    if (p.level === 'lecture' && LETTER_IDS.has(id)) continue;
+    const m = { lastSeen: n.lastSeen || null, lastAtelier: n.lastAtelier };
+    if (n.state === 'encours') m.state = 'enacquisition';
+    else if (n.state === 'arevoir') { m.state = 'enacquisition'; m.relapses = 1; }
+    else if (n.state === 'acquise') Object.assign(m, { state: 'acquise', acquiredAt: t, acquiredTs: now, step: 0, due: n.due || t, lastReview: null });
+    else continue;
+    notions[id] = m;
+  }
+  p.notions = notions;
+  p.answers = (p.answers || []).map(a => ({ ...a, sid: a.sid || `v1-${a.d}`, ts: a.ts || 0 }));
+  p.sessions = (p.sessions || []).map(se => ({ ...se, activities: (se.activities || []).map(a => ({ ...a, why: a.why || (a.review ? 'revision' : 'v1') })) }));
+  p.declared = p.level === 'lecture' ? { reconnaissanceLettres: true } : {};
 }
 
 export function save() {
@@ -69,7 +94,7 @@ export function profile() {
 }
 
 export function notion(p, id) {
-  if (!p.notions[id]) p.notions[id] = { state: 'jamais', wins: [], lastSeen: null, due: null, step: 0 };
+  if (!p.notions[id]) p.notions[id] = { state: 'nonabordee', lastSeen: null, due: null, step: 0 };
   return p.notions[id];
 }
 

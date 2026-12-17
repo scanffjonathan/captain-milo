@@ -6,7 +6,7 @@
 // - correspondance son -> lettre, repérage du son dans le mot, fusion syllabique, lecture et ENCODAGE (écrire) ;
 // - jamais deux fois la même image ni deux fois de suite la même réponse.
 import { letterById, LETTERS, WORDS, RULES, SYLLABLES, ALL_READ, sylById, positionsFor } from './content.js';
-import { shuffle, pick, distractorLetters, distractorWords, countableWords, sylItemsFor, readableWords, sylUnlocked } from './engine.js';
+import { shuffle, pick, distractorLetters, distractorWords, countableWords, sylItemsFor, readableWords, sylUnlocked, worked } from './engine.js';
 import { wordSVG } from './art.js';
 import * as sound from './sound.js';
 
@@ -20,7 +20,7 @@ function letterCard(id, upper) {
 function wordLabel(w) { return WORDS[w] ? WORDS[w].label : w; }
 
 const SAME_SOUND = { c: ['k', 'q'], k: ['c', 'q'], q: ['c', 'k'], i: ['y'], y: ['i'] };
-const seenId = (p, id) => !!(p && p.notions[id] && p.notions[id].state !== 'jamais');
+const seenId = (p, id) => !!(p && worked(p, id));
 
 // Ordonne des questions : jamais deux fois de suite la même réponse.
 function noRepeat(list, key) {
@@ -37,9 +37,8 @@ function noRepeat(list, key) {
 // Lettres « compagnes » : autres lettres déjà vues (pour mélanger), sinon les premières de la progression.
 function companions(p, mainId, filter = () => true) {
   const banned = new Set([mainId, 'h', ...(SAME_SOUND[mainId] || [])]);
-  let list = LETTERS.filter(l => !banned.has(l.id) && filter(l) && seenId(p, l.id));
-  if (list.length < 3) list = LETTERS.filter(l => !banned.has(l.id) && filter(l)).slice(0, 8);
-  return shuffle(list);
+  // Seulement des sons déjà travaillés : un son jamais enseigné ne doit pas être évalué.
+  return shuffle(LETTERS.filter(l => !banned.has(l.id) && filter(l) && seenId(p, l.id)));
 }
 
 // Cibles d'un exercice sur une lettre : la moitié sur la lettre travaillée, le reste sur des lettres déjà vues.
@@ -60,17 +59,21 @@ function questionsFor(item, p) {
   const qs = [];
   switch (item.atelier) {
     // Son -> lettre : tu dis un son, il trouve la lettre (majuscule ou minuscule).
-    case 'son':
-      for (const T of letterTargets(p, L, n, l => l.id !== 'h')) {
+    // Diagnostic (item.targets) : chaque question teste un son différent, une seule fois.
+    case 'son': {
+      const targets = item.targets ? shuffle(item.targets.map(letterById)) : letterTargets(p, L, n, l => l.id !== 'h');
+      for (const T of targets) {
+        const upper = Math.random() < 0.4;
         const choices = shuffle([T.id, ...distractorLetters(T.id, 4)]);
         qs.push({
-          consigne: `Dis seulement le son ${T.sound}, sans dire le nom de la lettre. Il touche la lettre qui fait ce son.`,
+          consigne: `Dis seulement le son ${T.sound}, sans dire le nom de la lettre. Il touche la lettre qui fait ce son.${item.targets ? ' On vérifie les sons qu\u2019il connaît déjà : ne l\u2019aide pas.' : ''}`,
           display: `<div class="ear">?</div>`,
-          choices: choices.map(id => ({ key: id, html: letterCard(id, Math.random() < 0.4) })),
-          answer: T.id, notion: T.id,
+          choices: choices.map(id => ({ key: id, html: letterCard(id, upper) })),
+          answer: T.id, notion: T.id, item: `son:${T.id}:${upper ? 'M' : 'm'}`,
         });
       }
       break;
+    }
     // Ancien atelier, conservé pour l'enfant 2 (découverte des lettres) ; plus proposé pour l'instant.
     case 'majmin':
       for (const T of letterTargets(p, L, n, () => true)) {
@@ -80,7 +83,7 @@ function questionsFor(item, p) {
           consigne: `Dis le son ${T.sound}. Demande : « Trouve la même lettre en ${showUpper ? 'minuscule' : 'majuscule'}. »`,
           display: `<div class="big-letter">${esc(letterCase(T, showUpper))}</div>`,
           choices: choices.map(id => ({ key: id, html: letterCard(id, !showUpper) })),
-          answer: T.id, notion: T.id,
+          answer: T.id, notion: T.id, item: `majmin:${T.id}:${showUpper ? 'M' : 'm'}`,
         });
       }
       break;
@@ -97,7 +100,7 @@ function questionsFor(item, p) {
           consigne: `Nomme l\u2019image : « ${wordLabel(w)} », en faisant bien durer le premier son. Demande : « Quelle lettre fait le premier son ? »`,
           display: `<div class="big-picture">${wordSVG(w)}</div>`,
           choices: choices.map(id => ({ key: id, html: letterCard(id, false) })),
-          answer: T.id, notion: T.id, detail: w,
+          answer: T.id, notion: T.id, detail: w, item: `img:${w}`,
         });
       }
       break;
@@ -115,7 +118,7 @@ function questionsFor(item, p) {
           consigne: `Dis le son ${T.sound}. Nomme les images : ${choices.map(c => `« ${wordLabel(c)} »`).join(', ')}. Demande : « Laquelle commence par ce son ? »`,
           display: `<div class="big-letter">${esc(T.lower)}</div>`,
           choices: choices.map(c => ({ key: c, html: wordSVG(c) })),
-          answer: w, notion: T.id, detail: w, pictures: true,
+          answer: w, notion: T.id, detail: w, pictures: true, item: `limg:${w}`,
         });
       }
       break;
@@ -137,7 +140,7 @@ function questionsFor(item, p) {
           consigne: `Dis le mot « ${wordLabel(q.word)} ». Demande : « Où entends-tu ${T.sound} : au début, au milieu ou à la fin du mot ? » Réponse : ${POS_LABEL[q.pos]}.`,
           display: `<div class="pos-display"><div class="big-picture">${wordSVG(q.word)}</div><div class="big-letter small">${esc(T.lower)}</div></div>`,
           choices: ['debut', 'milieu', 'fin'].map(k => ({ key: k, html: `<span class="pos-wagons">${[0, 1, 2].map(i => `<span class="wagon ${i === ['debut', 'milieu', 'fin'].indexOf(k) ? 'on' : ''}"></span>`).join('')}</span>` })),
-          answer: q.pos, notion: q.letter, detail: `${wordLabel(q.word)} / ${T.lower}`, wagons: true,
+          answer: q.pos, notion: q.letter, detail: `${wordLabel(q.word)} / ${T.lower}`, wagons: true, item: `pos:${q.word}:${q.letter}`,
         });
       }
       break;
@@ -146,7 +149,7 @@ function questionsFor(item, p) {
     case 'entendsSyl': {
       const sy = sylById(item.notion);
       const mine = shuffle(sylItemsFor(p, sy)).slice(0, Math.ceil(n / 2)).map(it => ({ ...it, notion: sy.id }));
-      const others = shuffle(SYLLABLES.filter(o => o.id !== sy.id && sylUnlocked(p, o)).flatMap(o => sylItemsFor(p, o).map(it => ({ ...it, notion: o.id }))));
+      const others = shuffle(SYLLABLES.filter(o => o.id !== sy.id && sylUnlocked(p, o) && worked(p, o.id)).flatMap(o => sylItemsFor(p, o).map(it => ({ ...it, notion: o.id }))));
       const fill = others.length ? others : shuffle(sylItemsFor(p, sy).map(it => ({ ...it, notion: sy.id })));
       const pool = [...mine, ...fill.slice(0, n - mine.length)];
       for (const target of noRepeat(pool, x => x.text)) {
@@ -158,7 +161,7 @@ function questionsFor(item, p) {
           consigne: `Dis la syllabe « ${target.text} » (sans l\u2019épeler). Il touche la syllabe qu\u2019il a entendue.`,
           display: `<div class="ear">?</div>`,
           choices: choices.map(t => ({ key: t, html: `<span class="letter syl">${esc(t)}</span>` })),
-          answer: target.text, notion: target.notion,
+          answer: target.text, notion: target.notion, item: `syl:${target.text}`,
         });
       }
       break;
@@ -167,12 +170,12 @@ function questionsFor(item, p) {
     case 'fabrique': {
       const sy = sylById(item.notion);
       const mine = shuffle(sylItemsFor(p, sy)).slice(0, Math.ceil(n / 2)).map(it => ({ ...it, notion: sy.id }));
-      const others = shuffle(SYLLABLES.filter(o => o.id !== sy.id && sylUnlocked(p, o)).flatMap(o => sylItemsFor(p, o).map(it => ({ ...it, notion: o.id }))));
+      const others = shuffle(SYLLABLES.filter(o => o.id !== sy.id && sylUnlocked(p, o) && worked(p, o.id)).flatMap(o => sylItemsFor(p, o).map(it => ({ ...it, notion: o.id }))));
       const fill = others.length ? others : shuffle(sylItemsFor(p, sy).map(it => ({ ...it, notion: sy.id })));
       for (const it of noRepeat([...mine, ...fill.slice(0, n - mine.length)], x => x.text)) {
         qs.push({
           consigne: `Il touche le bouton pour coller les deux lettres, puis lit la syllabe à voix haute, tout seul. Réponse : « ${it.text} ». Appuie ensuite sur le bon bouton.`,
-          kind: 'oral', cons: it.cons, vowel: it.vowel, text: it.text, notion: it.notion,
+          kind: 'oral', cons: it.cons, vowel: it.vowel, text: it.text, notion: it.notion, item: `fab:${it.text}`,
         });
       }
       break;
@@ -183,7 +186,7 @@ function questionsFor(item, p) {
         const R = ALL_READ[w];
         qs.push({
           consigne: `Ne lis pas le mot à sa place. Il lit à voix haute, tout seul. Réponse : « ${R.label} ».`,
-          kind: 'oralWord', label: R.label, pic: R.pic, notion: 'lecture', detail: R.label,
+          kind: 'oralWord', label: R.label, pic: R.pic, notion: 'lecture', detail: R.label, item: `lis:${w}`,
         });
       }
       break;
@@ -200,7 +203,7 @@ function questionsFor(item, p) {
         qs.push({
           consigne: `Dis le mot « ${R.label} » lentement, son par son. Il touche les lettres dans l\u2019ordre pour l\u2019écrire. Les lettres muettes comptent aussi : aide-le si besoin.`,
           kind: 'spell', label: R.label, pic: R.pic, graphemes: g, tiles: shuffle([...g, ...extra]),
-          notion: 'ecriture', detail: R.label,
+          notion: 'ecriture', detail: R.label, item: `ecr:${w}`,
         });
       }
       break;
@@ -211,7 +214,7 @@ function questionsFor(item, p) {
         qs.push({
           consigne: `Dis le mot « ${wordLabel(w)} ». Il le redit avec toi en tapant une fois par syllabe sur le tambour, puis touche OK.`,
           display: `<div class="big-picture">${wordSVG(w)}</div>`,
-          kind: 'count', answer: WORDS[w].syl, notion: 'syllabes', detail: wordLabel(w),
+          kind: 'count', answer: WORDS[w].syl, notion: 'syllabes', detail: wordLabel(w), item: `cnt:${w}`,
         });
       }
       break;
@@ -257,7 +260,7 @@ export function runActivity(root, item, { onDone, onQuit, index, total, profile,
   function show() {
     if (qi >= qs.length) {
       root.removeEventListener('click', rateHandler);
-      answers.forEach((a, i) => { a.n = qs[i].notion || item.notion; });
+      answers.forEach((a, i) => { a.n = qs[i].notion || item.notion; a.item = qs[i].item; if (qs[i].kind === 'oral' || qs[i].kind === 'oralWord') a.v = 'parent'; });
       // Score de la notion travaillée (sur ses questions) ; à défaut, score de tout l'exercice.
       const mine = answers.filter(a => a.n === item.notion);
       const base = mine.length >= 2 ? mine : answers;
@@ -306,9 +309,25 @@ export function runActivity(root, item, { onDone, onQuit, index, total, profile,
     });
   }
 
+  // Validation par le parent : Correct / Avec aide / Incorrect. Seul le premier jugement compte ;
+  // après « Incorrect », on montre la correction et on passe à la suite (pas de nouvel essai).
+  const CHECK_HTML = `<div class="parent-check">
+      <button class="btn good-btn">Correct</button>
+      <button class="btn-secondary help-btn">Avec aide</button>
+      <button class="btn-secondary bad-btn">Incorrect</button>
+    </div>`;
+  function bindCheck(check, { onGood, onBad }) {
+    check.querySelector('.good-btn').onclick = () => { answers[qi] = { ok: true, tries: 1 }; onGood(); };
+    check.querySelector('.help-btn').onclick = () => { answers[qi] = { ok: true, tries: 1, aide: true }; onGood(); };
+    check.querySelector('.bad-btn').onclick = () => { answers[qi] = { ok: false, tries: 1 }; onBad(); };
+  }
+  function nextButton(check) {
+    check.innerHTML = '<button class="btn next-btn">Suivant</button>';
+    check.querySelector('.next-btn').onclick = () => { qi++; show(); };
+  }
+
   // Fabrique la syllabe : l'enfant colle les lettres et lit ; le parent valide.
   function showOral(q) {
-    let tries = 0;
     root.innerHTML = `<div class="activity">${header(q)}
       <div class="fuse-zone">
         <div class="fuse">
@@ -316,68 +335,58 @@ export function runActivity(root, item, { onDone, onQuit, index, total, profile,
           <button class="fuse-btn" aria-label="Coller">+</button>
           <span class="fuse-card vowel">${esc(q.vowel)}</span>
         </div>
-        <div class="parent-check hidden">
-          <button class="btn good-btn">Il a bien lu</button>
-          <button class="btn-secondary again-btn">Pas encore</button>
+        <div class="check-wrap hidden">${CHECK_HTML}
+          <p class="aide-tip">Aide possible : fais-lui dire chaque son en glissant le doigt, « ${esc(q.cons)}\u2026 ${esc(q.vowel)} », puis plus vite.</p>
         </div>
       </div></div>`;
     root.querySelector('.quit').onclick = () => { root.removeEventListener('click', rateHandler); onQuit(); };
     const fuse = root.querySelector('.fuse');
+    const wrap = root.querySelector('.check-wrap');
     const check = root.querySelector('.parent-check');
     root.querySelector('.fuse-btn').onclick = () => {
       sound.tap();
       fuse.classList.add('fused');
-      setTimeout(() => check.classList.remove('hidden'), 500);
+      setTimeout(() => wrap.classList.remove('hidden'), 500);
     };
-    root.querySelector('.good-btn').onclick = () => {
-      sound.success();
-      answers[qi] = { ok: tries === 0, tries: tries + 1 };
-      fuse.classList.add('read-ok');
-      setTimeout(() => { qi++; show(); }, 800);
-    };
-    root.querySelector('.again-btn').onclick = () => {
-      tries++;
-      if (tries >= 2) {
-        answers[qi] = { ok: false, tries };
+    bindCheck(check, {
+      onGood: () => {
+        sound.success();
+        fuse.classList.add('read-ok');
+        setTimeout(() => { qi++; show(); }, 800);
+      },
+      onBad: () => {
         root.querySelector('.consigne').innerHTML = `<span class="tag">Parent</span> Lis-lui « ${esc(q.text)} » en montrant les lettres, il répète, puis on passe à la suite.`;
-        check.innerHTML = '<button class="btn next-btn">Suivant</button>';
-        check.querySelector('.next-btn').onclick = () => { qi++; show(); };
-      } else {
-        root.querySelector('.consigne').innerHTML = `<span class="tag">Parent</span> Fais-lui dire chaque son en glissant le doigt : « ${esc(q.cons)}\u2026 ${esc(q.vowel)} », puis plus vite. Il réessaie.`;
-      }
-    };
+        root.querySelector('.aide-tip').remove();
+        nextButton(check);
+      },
+    });
   }
 
-  // Lis le mot : le parent valide ; l'image s'affiche ensuite comme récompense de sens.
+  // Lis le mot : le parent valide ; l'image s'affiche ensuite pour le sens.
   function showOralWord(q) {
-    let tries = 0;
     root.innerHTML = `<div class="activity">${header(q)}
       <div class="fuse-zone">
         <div class="word-read"><div class="big-word">${esc(q.label)}</div><div class="reveal-pic"></div></div>
-        <div class="parent-check">
-          <button class="btn good-btn">Il a bien lu</button>
-          <button class="btn-secondary again-btn">Pas encore</button>
+        <div class="check-wrap">${CHECK_HTML}
+          <p class="aide-tip">Aide possible : cache la fin du mot avec ton doigt, il lit la première syllabe, puis la suivante, puis tout le mot.</p>
         </div>
       </div></div>`;
     root.querySelector('.quit').onclick = () => { root.removeEventListener('click', rateHandler); onQuit(); };
     const check = root.querySelector('.parent-check');
     const reveal = ok => {
       if (q.pic) root.querySelector('.reveal-pic').innerHTML = `<div class="big-picture">${wordSVG(q.pic)}</div>`;
-      check.innerHTML = '<button class="btn next-btn">Suivant</button>';
-      check.querySelector('.next-btn').onclick = () => { qi++; show(); };
+      const tip = root.querySelector('.aide-tip');
+      if (tip) tip.remove();
+      nextButton(check);
       if (ok) sound.success();
     };
-    root.querySelector('.good-btn').onclick = () => { answers[qi] = { ok: tries === 0, tries: tries + 1 }; reveal(true); };
-    root.querySelector('.again-btn').onclick = () => {
-      tries++;
-      if (tries >= 2) {
-        answers[qi] = { ok: false, tries };
+    bindCheck(check, {
+      onGood: () => reveal(true),
+      onBad: () => {
         root.querySelector('.consigne').innerHTML = `<span class="tag">Parent</span> Lis-le avec lui en glissant le doigt sous chaque syllabe, il répète.`;
         reveal(false);
-      } else {
-        root.querySelector('.consigne').innerHTML = `<span class="tag">Parent</span> Cache la fin du mot avec ton doigt : il lit la première syllabe, puis la suivante, puis tout le mot.`;
-      }
-    };
+      },
+    });
   }
 
   // Écris le mot : les lettres se touchent dans l'ordre ; une mauvaise lettre tremble.

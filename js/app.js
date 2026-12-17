@@ -1,14 +1,15 @@
 // Écrans de l'application.
 import * as store from './store.js';
 import * as sound from './sound.js';
-import { GADGETS, EPISODES, ATELIERS, RULES, LEVELS, notionLabel, allNotionIds, letterById } from './content.js';
-import { buildSession, recordActivity, currentEpisode, puzzleComplete, finishEpisode, setNotionState, ateliersFor, today, shuffle } from './engine.js';
+import { GADGETS, EPISODES, ATELIERS, RULES, LEVELS, STATES, notionLabel, allNotionIds, letterById } from './content.js';
+import { buildSession, recordActivity, currentEpisode, puzzleComplete, finishEpisode, setNotionState, ateliersFor, today, shuffle, trackedIds, stateOf, acquisitionStatus, undiagnosed } from './engine.js';
 import { runActivity } from './ateliers.js';
 import { miloSVG, gadgetIconSVG, sceneSVG } from './art.js';
 
 const app = document.getElementById('app');
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const STATE_LABEL = { jamais: 'Jamais vue', encours: 'En cours', acquise: 'Acquise', arevoir: 'À revoir' };
+const WHY_LABEL = { revision: 'révision d\u2019un acquis', consolidation: 'en acquisition', decouverte: 'nouveauté', diagnostic: 'diagnostic des sons', v1: '', replay: 'relancé par le parent' };
+const fmtDate = d => d.split('-').reverse().join('/');
 const PIECE_ORDER = [5, 0, 10, 3, 8, 1, 11, 6, 2, 9, 4, 7];
 
 let session = null; // { items, index, results: [] }
@@ -168,8 +169,9 @@ function screenIntro(next) {
 function startSession() {
   const p = P();
   sound.stopMusic();
-  session = { items: buildSession(p), index: 0, results: [], startPieces: p.pieces, startGadgets: p.gadgets.length };
-  p.sessions.push({ d: today(), activities: [] });
+  const sid = `s${Date.now()}`;
+  session = { sid, items: buildSession(p), index: 0, results: [], startPieces: p.pieces, startGadgets: p.gadgets.length };
+  p.sessions.push({ d: today(), sid, start: Date.now(), end: Date.now(), activities: [] });
   persist();
   nextActivity();
 }
@@ -185,11 +187,18 @@ function nextActivity() {
     total: session.items.length,
     onQuit: () => screenRewards(),
     onDone: (score, answers) => {
-      const res = recordActivity(p, item, score, answers);
+      const res = recordActivity(p, item, score, answers, { sid: session.sid });
       session.results.push({ item, score, res });
-      p.sessions[p.sessions.length - 1].activities.push({ n: item.notion, a: item.atelier, score: Math.round(score * 100), review: item.review });
-      persist();
+      const se = p.sessions[p.sessions.length - 1];
+      se.activities.push({ n: item.notion, a: item.atelier, score: Math.round(score * 100), why: item.why });
+      se.end = Date.now();
       session.index++;
+      // Après le diagnostic, on prévoit la suite de la séance avec les sons qu'on vient de découvrir.
+      if (item.why === 'diagnostic') {
+        const done = session.items.slice(0, session.index);
+        session.items = [...done, ...buildSession(p, { slots: RULES.activitiesPerSession, done })];
+      }
+      persist();
       screenBetween(score >= RULES.successRate);
     },
   });
@@ -439,32 +448,40 @@ function exportAge() {
 
 function parentBody(p, persisted) {
   if (parentTab === 'notions') {
-    const rows = allNotionIds().filter(id => !(p.level === 'lecture' && letterById(id))).map(id => {
-      const n = p.notions[id] || { state: 'jamais', wins: [] };
-      const ans = p.answers.filter(a => a.n === id);
-      const rate = ans.length ? Math.round(100 * ans.filter(a => a.ok).length / ans.length) : null;
-      return `<tr class="st-${n.state}">
+    const ids = trackedIds(p);
+    const und = new Set(undiagnosed(p));
+    const rows = ids.map(id => {
+      const n = p.notions[id] || {};
+      const st = stateOf(p, id);
+      let suivi = '';
+      if (st === 'decouverte' || st === 'enacquisition') {
+        const a = acquisitionStatus(p, id);
+        suivi = `${a.items}/${RULES.acquireMinItems} preuves · ${a.sessions}/${RULES.acquireMinSessions} jours · ${a.items ? Math.round(a.rate * 100) + ' % réussi seul' : '—'}${a.needAteliers > 1 ? ` · ${a.ateliers}/${a.needAteliers} types d\u2019exercice` : ''}`;
+      } else if ((st === 'acquise' || st === 'consolidee') && n.due) suivi = `révision le ${fmtDate(n.due)}`;
+      else if (und.has(id)) suivi = 'son à vérifier (diagnostic)';
+      else if (n.diag === 'ko') suivi = 'pas reconnu au diagnostic : à enseigner';
+      return `<tr>
         <td class="nl">${esc(notionLabel(id))}</td>
-        <td><span class="pill ${n.state}">${STATE_LABEL[n.state]}</span></td>
-        <td>${n.state === 'encours' ? `${n.wins.length} / ${RULES.acquireSuccesses} réussites` : n.due && n.state !== 'jamais' ? `révision le ${n.due.split('-').reverse().join('/')}` : ''}</td>
-        <td>${rate === null ? '' : `${rate} % (${ans.length} rép.)`}</td>
+        <td><span class="pill ${st}">${STATES[st]}</span></td>
+        <td>${suivi}</td>
         <td class="actions">
           <button class="btn-small set" data-id="${id}" data-st="acquise">Acquise</button>
           <button class="btn-small set" data-id="${id}" data-st="arevoir">À revoir</button>
-          <button class="btn-small set" data-id="${id}" data-st="jamais">Remettre à zéro</button>
+          <button class="btn-small set" data-id="${id}" data-st="zero">Remettre à zéro</button>
         </td></tr>`;
     }).join('');
-    return `<p class="help">Une notion est acquise après ${RULES.acquireSuccesses} activités réussies (80 % ou plus) sur au moins ${RULES.acquireDistinctDays} jours. Vous pouvez corriger l\u2019état à la main. Marquer « Acquise » donne le gadget.</p>
-      <table class="notions"><thead><tr><th>Notion</th><th>État</th><th>Suivi</th><th>Bonnes réponses du premier coup</th><th>Corriger</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `${p.declared && p.declared.reconnaissanceLettres ? '<p class="declared">Reconnaissance des lettres : <b>déclarée par le parent</b> (non observée dans l\u2019appli). Les sons des lettres sont vérifiés par de courts diagnostics.</p>' : ''}
+      <p class="help">Une notion est acquise après au moins ${RULES.acquireMinItems} réponses sur des exemples différents, sur ${RULES.acquireMinSessions} jours différents, avec au moins ${Math.round(RULES.acquireRate * 100)} % de réussite du premier coup et sans aide sur les ${RULES.acquireWindow} dernières, dans plusieurs types d\u2019exercice. Elle devient consolidée après de nouvelles réussites au moins ${RULES.consolidateDays} jours plus tard. Révisions à J+${RULES.reviewIntervals.join(', J+')}. Vous pouvez corriger l\u2019état à la main ; « Acquise » donne le gadget.</p>
+      <table class="notions"><thead><tr><th>Notion</th><th>État</th><th>Suivi</th><th>Corriger</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   if (parentTab === 'historique') {
     if (!p.sessions.length) return '<p class="help">Aucune séance pour l\u2019instant.</p>';
     return `<table class="history"><thead><tr><th>Date</th><th>Activités</th></tr></thead><tbody>
-      ${[...p.sessions].reverse().slice(0, 60).map(se => `<tr><td>${se.d.split('-').reverse().join('/')}</td><td>${se.activities.length ? se.activities.map(a => `<span class="hist-act ${a.score >= 80 ? 'ok' : 'ko'}">${esc(notionLabel(a.n))} · ${esc(ATELIERS[a.a].label)} · ${a.score} %${a.review ? ' · révision' : ''}</span>`).join('') : '<i>interrompue</i>'}</td></tr>`).join('')}
+      ${[...p.sessions].reverse().slice(0, 60).map(se => `<tr><td>${fmtDate(se.d)}${se.start && se.end > se.start ? `<br><span class="why">${Math.max(1, Math.round((se.end - se.start) / 60000))} min</span>` : ''}</td><td>${se.activities.length ? se.activities.map(a => `<span class="hist-act ${a.score >= 80 ? 'ok' : 'ko'}">${esc(notionLabel(a.n))} · ${esc(ATELIERS[a.a].label)} · ${a.score} %${WHY_LABEL[a.why || (a.review ? 'revision' : 'v1')] ? ` · <span class="why">${WHY_LABEL[a.why || (a.review ? 'revision' : 'v1')]}</span>` : ''}</span>`).join('') : '<i>interrompue</i>'}</td></tr>`).join('')}
     </tbody></table>`;
   }
   if (parentTab === 'exercices') {
-    const seen = allNotionIds().filter(id => !(p.level === 'lecture' && letterById(id))).filter(id => p.notions[id] && p.notions[id].state !== 'jamais');
+    const seen = trackedIds(p).filter(id => stateOf(p, id) !== 'nonabordee');
     return `<p class="help">Relancez n\u2019importe quel exercice déjà vu. Le résultat compte pour le suivi, mais ne donne pas de pièce de puzzle.</p>
       ${seen.length ? `<div class="replay-grid">${seen.map(id => `<div class="replay-row"><b>${esc(notionLabel(id))}</b>${ateliersFor(id).map(a => `<button class="btn-small replay" data-id="${id}" data-a="${a}">${esc(ATELIERS[a].label)}</button>`).join('')}</div>`).join('')}</div>` : '<p class="help">Aucun exercice vu pour l\u2019instant.</p>'}`;
   }
@@ -489,7 +506,7 @@ function parentBody(p, persisted) {
       ${store.get().profiles.map(x => `<div class="profile-edit"><input type="text" value="${esc(x.name)}" data-id="${x.id}" maxlength="20"><button class="btn-small rename" data-id="${x.id}">Renommer</button>
         <select class="level-select" data-id="${x.id}">${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${x.level === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
         <button class="btn-small danger reset" data-id="${x.id}">Effacer les progrès</button></div>`).join('')}
-      <p class="help">Niveau « Apprentissage de la lecture » : toutes les lettres sont considérées comme sues ; les séances portent sur les syllabes, la lecture et l\u2019écriture de mots. Niveau « Découverte des lettres » : sons des lettres, premier son des mots, position du son.</p>
+      <p class="help">Niveau « Apprentissage de la lecture » : la reconnaissance des lettres est considérée comme sue ; les sons sont vérifiés par de courts diagnostics, puis les séances avancent vers les syllabes, la lecture et l\u2019écriture de mots. Niveau « Découverte des lettres » : sons des lettres un par un, premier son des mots, position du son.</p>
     </section>
     <section><h3>Installer sur la tablette</h3>
       <p>Dans Chrome : menu (trois points) puis « Ajouter à l\u2019écran d\u2019accueil » ou « Installer l\u2019application ». L\u2019appli s\u2019ouvre ensuite en plein écran et fonctionne sans Internet.</p>
@@ -504,13 +521,13 @@ function bindParent(p) {
     screenParent();
   });
   app.querySelectorAll('.replay').forEach(b => b.onclick = () => {
-    const item = { notion: b.dataset.id, atelier: b.dataset.a, review: true };
+    const item = { notion: b.dataset.id, atelier: b.dataset.a, why: 'replay' };
     runActivity(app, item, {
       profile: p,
       onRate: saveRating,
       onQuit: () => screenParent(),
       onDone: (score, answers) => {
-        recordActivity(p, item, score, answers, { countRewards: false });
+        recordActivity(p, item, score, answers, { countRewards: false, sid: `r${Date.now()}` });
         persist();
         alertBox(`Résultat : ${Math.round(score * 100)} %`, () => screenParent());
       },
@@ -561,6 +578,7 @@ function bindParent(p) {
   app.querySelectorAll('.level-select').forEach(sel => sel.onchange = () => {
     const x = store.get().profiles.find(pp => pp.id === sel.dataset.id);
     x.level = sel.value;
+    x.declared = x.level === 'lecture' ? { reconnaissanceLettres: true } : {};
     persist();
     screenParent();
   });

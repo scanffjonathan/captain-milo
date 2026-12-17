@@ -1,5 +1,5 @@
 // Moteur : composition des séances, suivi des notions, révisions espacées, récompenses.
-import { LETTERS, SKILLS, WORDS, ATELIERS, GADGETS, RULES, EPISODES, LOOKALIKES, SYLLABLES, READ_WORDS, letterById, sylById, positionsFor, ALL_READ } from './content.js';
+import { LETTERS, WORDS, ATELIERS, GADGETS, RULES, EPISODES, LOOKALIKES, SYLLABLES, letterById, sylById, positionsFor, ALL_READ } from './content.js';
 import { notion } from './store.js';
 
 export function today(offsetDays = 0) {
@@ -22,7 +22,8 @@ export function shuffle(arr) {
 export function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 
 // Ateliers possibles pour une notion.
-export function ateliersFor(notionId) {
+export function ateliersFor(notionId, p = null) {
+  if (notionId === 'diagnostic') return [];
   if (notionId === 'syllabes') return ['syllabes'];
   if (notionId === 'lecture') return ['lisMot'];
   if (notionId === 'ecriture') return ['ecris'];
@@ -37,193 +38,312 @@ export function ateliersFor(notionId) {
   return list;
 }
 
-function seen(p, id) {
-  const n = p.notions[id];
-  return n && n.state !== 'jamais';
+// ---------- États des notions ----------
+// Types : 'gp' (correspondance son-lettre), 'syllabe' (groupe ma, mi, mo…), 'competence' (lire, écrire).
+export function notionType(id) {
+  if (id === 'diagnostic') return 'diagnostic';
+  if (sylById(id)) return 'syllabe';
+  if (letterById(id)) return 'gp';
+  return 'competence';
 }
 
-// Notions nouvelles travaillées en ce moment : les premières non acquises de la progression.
-export function focusNotions(p) {
+export function stateOf(p, id) { return (p.notions[id] && p.notions[id].state) || 'nonabordee'; }
+// Notion déjà travaillée (présentée ou évaluée) : utilisable dans les exercices.
+export function worked(p, id) { return stateOf(p, id) !== 'nonabordee'; }
+const isAcq = st => st === 'acquise' || st === 'consolidee';
+
+// Notions suivies pour un profil.
+export function trackedIds(p) {
+  const letters = LETTERS.filter(l => !(p.level === 'lecture' && l.id === 'h')).map(l => l.id);
+  // « Compter les syllabes » n'est plus proposé automatiquement (choix laissé aux fiches de mission).
+  return [...letters, ...SYLLABLES.map(s => s.id), 'lecture', 'ecriture'];
+}
+
+// Niveau « lecture » : la reconnaissance des lettres est déclarée par le parent, mais les SONS
+// sont à vérifier par de courts défis diagnostiques (une seule fois par son).
+export function undiagnosed(p) {
+  if (p.level !== 'lecture') return [];
+  return LETTERS.filter(l => l.id !== 'h' && stateOf(p, l.id) === 'nonabordee' && !(p.notions[l.id] || {}).diag).map(l => l.id);
+}
+
+// Syllabes : débloquées quand la consonne et au moins 3 voyelles ont été travaillées.
+export function sylUnlocked(p, sy) {
+  const vowels = ['a', 'i', 'o', 'u', 'é'].filter(v => worked(p, v)).length;
+  return worked(p, sy.cons) && vowels >= 3;
+}
+export function sylItemsFor(p, sy) {
+  const ok = sy.items.filter(it => worked(p, it.vowel));
+  return ok.length >= 2 ? ok : sy.items;
+}
+
+// Mots lisibles : tous leurs sons ont été travaillés.
+export function readableWords(p) {
+  return Object.keys(ALL_READ).filter(w => ALL_READ[w].g.every(l => worked(p, l)));
+}
+export function lectureUnlocked(p) { return readableWords(p).length >= 4; }
+
+// ---------- Preuves et règle d'acquisition ----------
+// Une preuve = une réponse évaluée. Un même item répété dans une même séance ne compte qu'une fois.
+// Ne comptent pas : les anciens exercices de reconnaissance visuelle, les échecs au diagnostic
+// (le son n'avait pas encore été enseigné), les réponses antérieures à une remise à zéro.
+export function evidence(p, id) {
+  const n = p.notions[id] || {};
+  const since = n.since || 0;
+  const keys = new Set();
   const out = [];
-  for (const l of LETTERS) {
-    const st = (p.notions[l.id] || {}).state || 'jamais';
-    if (st === 'jamais' || st === 'encours') out.push(l.id);
-    if (out.length >= RULES.focusSize) break;
+  for (const a of p.answers) {
+    if (a.n !== id || (a.ts || 0) < since) continue;
+    if (a.a === 'trouve' || a.a === 'majmin') continue;
+    if (a.diag && !a.ok) continue;
+    if (a.item) {
+      const k = `${a.sid}|${a.item}`;
+      if (keys.has(k)) continue;
+      keys.add(k);
+    }
+    out.push(a);
+  }
+  return out;
+}
+export const autonomous = a => a.ok && !a.aide;
+
+export function acquisitionStatus(p, id) {
+  const ev = evidence(p, id);
+  const recent = ev.slice(-RULES.acquireWindow);
+  const rate = recent.length ? recent.filter(autonomous).length / recent.length : 0;
+  // Séances comptées sur des jours différents : deux séances le même jour ne valent qu'une.
+  const sessions = new Set(ev.map(a => a.d)).size;
+  const ateliers = new Set(ev.map(a => a.a)).size;
+  const needAteliers = Math.min(RULES.acquireMinAteliers, Math.max(1, ateliersFor(id, p).length));
+  const ok = ev.length >= RULES.acquireMinItems && sessions >= RULES.acquireMinSessions
+    && rate >= RULES.acquireRate && ateliers >= needAteliers;
+  return { items: ev.length, sessions, rate, ateliers, needAteliers, ok };
+}
+
+function daysBetween(a, b) { return Math.round((new Date(b) - new Date(a)) / 86400000); }
+
+function setAcquired(p, id, n) {
+  n.state = 'acquise';
+  n.acquiredAt = today();
+  n.acquiredTs = Date.now();
+  n.step = 0;
+  n.due = today(RULES.reviewIntervals[0]);
+  n.lastReview = today();
+}
+
+// Met à jour l'état d'une notion après une activité. Renvoie true si elle vient d'être acquise.
+function evaluate(p, id, actAnswers) {
+  const n = notion(p, id);
+  const t = today();
+  const ev = evidence(p, id);
+  if ((n.state === 'nonabordee' || n.state === 'decouverte') && ev.length) n.state = 'enacquisition';
+  if (n.state === 'enacquisition') {
+    if (acquisitionStatus(p, id).ok) { setAcquired(p, id, n); return true; }
+    return false;
+  }
+  if (!isAcq(n.state)) return false;
+  const post = ev.filter(a => (a.ts || 0) > (n.acquiredTs || 0));
+  // Plusieurs erreurs récentes : retour en acquisition.
+  const last = post.slice(-RULES.relapseWindow);
+  if (last.filter(a => !autonomous(a)).length >= RULES.relapseErrors) {
+    n.state = 'enacquisition';
+    n.due = null;
+    n.step = 0;
+    n.relapses = (n.relapses || 0) + 1;
+    return false;
+  }
+  // Révisions espacées : une seule étape par jour.
+  const mine = actAnswers.filter(a => a.n === id);
+  if (mine.length && n.lastReview !== t) {
+    n.lastReview = t;
+    if (mine.every(autonomous)) n.step = Math.min((n.step || 0) + 1, RULES.reviewIntervals.length - 1);
+    else n.step = 0;
+    n.due = today(RULES.reviewIntervals[n.step]);
+  }
+  // Consolidée : nouvelles réussites autonomes, à distance de l'acquisition.
+  if (n.state === 'acquise') {
+    const later = post.filter(a => autonomous(a) && daysBetween(n.acquiredAt, a.d) >= RULES.consolidateDays);
+    const distinct = new Set(later.map(a => a.item || `${a.sid}${a.ts}`)).size;
+    const recent = post.slice(-RULES.acquireWindow);
+    const rate = recent.length ? recent.filter(autonomous).length / recent.length : 0;
+    if (distinct >= RULES.consolidateItems && rate >= RULES.acquireRate) n.state = 'consolidee';
+  }
+  return false;
+}
+
+// ---------- Composition d'une séance ----------
+// Cible 50 % acquis / 30 % en acquisition / 20 % nouveau, souple ; au plus 1 nouveau son par séance.
+// Chaque activité porte une raison (why) affichée dans l'historique du parent.
+function choiceCount(total, weights) {
+  const keys = Object.keys(weights);
+  const raw = keys.map(k => total * weights[k]);
+  const out = Object.fromEntries(keys.map((k, i) => [k, Math.floor(raw[i])]));
+  let left = total - Object.values(out).reduce((a, b) => a + b, 0);
+  // Les restes sont tirés au sort selon leur poids : 2 ou 3 « acquis » sur 5, en moyenne 2,5.
+  const frac = keys.map((k, i) => ({ k, f: raw[i] - Math.floor(raw[i]) }));
+  while (left > 0) {
+    const sum = frac.reduce((a, x) => a + x.f, 0) || 1;
+    let r = Math.random() * sum;
+    const hit = frac.find(x => (r -= x.f) <= 0) || frac[0];
+    out[hit.k]++;
+    hit.f = 0;
+    left--;
   }
   return out;
 }
 
-// Au niveau « lecture », toutes les lettres sont considérées comme acquises.
-const stateOf = (p, id) => (p.level === 'lecture' && letterById(id) ? 'acquise' : (p.notions[id] || {}).state || 'jamais');
-const isNew = (p, id) => ['jamais', 'encours'].includes(stateOf(p, id));
-
-// Syllabes : débloquées quand la consonne a été vue et qu'au moins 3 voyelles ont été vues.
-export function sylUnlocked(p, sy) {
-  const vowelsSeen = ['a', 'i', 'o', 'u', 'é'].filter(v => stateOf(p, v) !== 'jamais').length;
-  return stateOf(p, sy.cons) !== 'jamais' && vowelsSeen >= 3;
-}
-export function sylItemsFor(p, sy) {
-  const ok = sy.items.filter(it => stateOf(p, it.vowel) !== 'jamais');
-  return ok.length >= 2 ? ok : sy.items;
-}
-export function sylFocus(p) {
-  return SYLLABLES.filter(sy => sylUnlocked(p, sy) && isNew(p, sy.id)).slice(0, 2).map(sy => sy.id);
-}
-
-// Mots lisibles : toutes leurs lettres ont été vues.
-export function readableWords(p) {
-  return Object.keys(ALL_READ).filter(w => ALL_READ[w].g.every(l => stateOf(p, l) !== 'jamais'));
-}
-export function lectureUnlocked(p) { return readableWords(p).length >= 4; }
-
-function allTracked(p) {
-  const letters = p && p.level === 'lecture' ? [] : LETTERS.map(l => l.id);
-  return [...letters, ...SYLLABLES.map(s => s.id), ...SKILLS.map(s => s.id).filter(id => id !== 'syllabes')];
-}
-
-function reviewCandidates(p, exclude) {
+function introducedToday(p, type, planned) {
   const t = today();
-  const ids = allTracked(p).filter(id => !exclude.includes(id));
-  const due = ids.filter(id => {
-    const n = p.notions[id];
-    if (!n) return false;
-    return n.state === 'arevoir' || (n.state === 'acquise' && n.due && n.due <= t);
-  }).sort((a, b) => {
-    const na = p.notions[a], nb = p.notions[b];
-    if (na.state !== nb.state) return na.state === 'arevoir' ? -1 : 1;
-    return (na.due || '').localeCompare(nb.due || '');
-  });
-  // Sinon : tirage au hasard parmi les notions déjà vues.
-  const others = shuffle(ids.filter(id => seen(p, id) && !due.includes(id)));
-  return { due, others };
+  const done = Object.entries(p.notions).filter(([id, n]) => n.intro === t && notionType(id) === type).length;
+  return done + planned.filter(x => x.why === 'decouverte' && notionType(x.notion) === type).length;
 }
 
-function chooseAtelier(p, notionId, usedInSession) {
-  const list = ateliersFor(notionId);
-  const n = p.notions[notionId];
-  if (!n || n.state === 'jamais') {
-    if (!usedInSession.some(x => x.notion === notionId)) return list[0];
+// Nouveautés autorisées, dans l'ordre de la progression (provisoire, en attendant le référentiel ChatGPT).
+function newCandidates(p, planned) {
+  const out = [];
+  if (introducedToday(p, 'gp', planned) < RULES.maxNewGP) {
+    const g = LETTERS.find(l => trackedIds(p).includes(l.id) && stateOf(p, l.id) === 'nonabordee'
+      && (p.level !== 'lecture' || (p.notions[l.id] || {}).diag === 'ko'));
+    if (g) out.push(g.id);
   }
-  const already = usedInSession.filter(x => x.notion === notionId).map(x => x.atelier);
-  const fresh = list.filter(a => !already.includes(a) && a !== (n && n.lastAtelier));
-  return pick(fresh.length ? fresh : list);
+  const others = introducedToday(p, 'syllabe', planned) + introducedToday(p, 'competence', planned);
+  if (others < RULES.maxNewOther) {
+    const sy = SYLLABLES.find(s => stateOf(p, s.id) === 'nonabordee' && sylUnlocked(p, s));
+    if (sy) out.push(sy.id);
+    else if (lectureUnlocked(p)) {
+      const sk = ['lecture', 'ecriture'].find(id => stateOf(p, id) === 'nonabordee');
+      if (sk) out.push(sk);
+    }
+  }
+  // Alterner nouveaux sons et nouvelles syllabes ou compétences : la fusion commence sans attendre
+  // de connaître tous les sons. On donne la priorité au type introduit le moins récemment.
+  const lastIntro = pred => Object.entries(p.notions).filter(([id, n]) => n.intro && pred(id)).map(([, n]) => n.intro).sort().pop() || '';
+  const isGP = id => notionType(id) === 'gp';
+  return out.sort((a, b) => lastIntro(x => isGP(x) === isGP(a)).localeCompare(lastIntro(x => isGP(x) === isGP(b))));
 }
 
-function dueSkill(p, id) {
+function chooseAtelier(p, id, planned) {
+  const list = ateliersFor(id, p);
   const n = p.notions[id];
-  return !n || n.state === 'jamais' || n.state === 'encours' || n.state === 'arevoir'
-    || (n.state === 'acquise' && n.due && n.due <= today());
+  const already = planned.filter(x => x.notion === id).map(x => x.atelier);
+  if (!n || n.state === 'nonabordee') {
+    if (!already.length) return list[0];
+  }
+  const fresh = list.filter(a => !already.includes(a) && a !== (n && n.lastAtelier));
+  const fresh2 = list.filter(a => !already.includes(a));
+  return pick(fresh.length ? fresh : fresh2.length ? fresh2 : list);
 }
 
-// Compose une séance : ~70 % de nouveau (lettres, syllabes, mots), ~30 % de révisions.
-export function buildSession(p) {
-  const total = RULES.activitiesPerSession;
-  const letters = p.level === 'lecture' ? [] : focusNotions(p);
-  const syls = sylFocus(p);
-  const lecture = lectureUnlocked(p) && dueSkill(p, 'lecture');
-  const ecriture = lectureUnlocked(p) && dueSkill(p, 'ecriture');
-  // Compter les syllabes : oral de maternelle, retiré des séances (conservé pour l'enfant 2).
-  const count = false;
-  const newIds = [...letters, ...syls, 'syllabes', 'lecture', 'ecriture'];
+// slots : nombre d'activités à prévoir ; done : activités déjà jouées dans la séance (re-planification).
+export function buildSession(p, { slots = RULES.activitiesPerSession, done = [] } = {}) {
+  const t = today();
+  const planned = [];
+  const all = () => [...done, ...planned];
+  const used = id => all().filter(x => x.notion === id).length;
 
-  const { due, others } = reviewCandidates(p, newIds);
-  let nbReview = Math.min(Math.round(total * RULES.reviewShare), due.length + others.length);
-  if (due.length === 0 && nbReview > 1) nbReview = 1;
-  const reviews = [...due, ...others].slice(0, nbReview);
+  const und = undiagnosed(p);
+  if (und.length && !done.some(x => x.why === 'diagnostic')) {
+    planned.push({ notion: 'diagnostic', atelier: 'son', why: 'diagnostic', targets: und.slice(0, RULES.diagnosticSize) });
+  }
+  const rest = slots - planned.length;
+  const ids = trackedIds(p);
+  const acq = ids.filter(id => isAcq(stateOf(p, id)));
+  const due = acq.filter(id => (p.notions[id].due || '') <= t).sort((a, b) => (p.notions[a].due || '').localeCompare(p.notions[b].due || ''));
+  const poolA = [...due, ...shuffle(acq.filter(id => !due.includes(id)))];
+  const inProg = ids.filter(id => ['decouverte', 'enacquisition'].includes(stateOf(p, id)))
+    .sort((a, b) => (p.notions[a].lastSeen || '').localeCompare(p.notions[b].lastSeen || ''));
+  const target = choiceCount(rest, { A: RULES.mix.acquis, C: RULES.mix.encours, N: RULES.mix.nouveau });
 
-  // Le nouveau, à tour de rôle : syllabes en priorité, puis mots, lettres, comptage.
-  const lanes = [];
-  if (syls.length) lanes.push({ ids: syls, max: p.level === 'lecture' ? 3 : 2 });
-  if (lecture) lanes.push({ ids: ['lecture'], max: 1 });
-  if (ecriture) lanes.push({ ids: ['ecriture'], max: 1 });
-  if (letters.length) lanes.push({ ids: letters, max: 3 });
-  if (count) lanes.push({ ids: ['syllabes'], max: 1 });
-  const news = [];
-  const used = lanes.map(() => 0);
-  const slots = total - reviews.length;
-  let guard = 0;
-  while (news.length < slots && lanes.length && guard++ < 50) {
-    let added = false;
-    lanes.forEach((lane, i) => {
-      if (news.length < slots && used[i] < lane.max) {
-        news.push(lane.ids[used[i] % lane.ids.length]);
-        used[i]++;
-        added = true;
+  const take = (pool, why, k) => {
+    let got = 0;
+    for (let round = 0; round < RULES.maxPerNotion && got < k; round++) {
+      for (const id of pool) {
+        if (got >= k) break;
+        if (used(id) > round || used(id) >= RULES.maxPerNotion) continue;
+        planned.push({ notion: id, why });
+        got++;
       }
-    });
-    if (!added) break;
-  }
-  // Encore de la place : on complète avec les syllabes ou les lettres en cours.
-  const filler = [...syls, ...letters];
-  for (let i = 0; news.length < slots && filler.length && i < 10; i++) news.push(filler[i % filler.length]);
-  // S'il reste de la place (tout est presque acquis) : plus de révisions.
-  const extra = [...due, ...others].slice(nbReview, nbReview + (slots - news.length));
+      if (why === 'revision') break; // une révision par notion acquise suffit
+    }
+    return k - got;
+  };
+  const news = newCandidates(p, all());
+  let missing = 0;
+  missing += take(news, 'decouverte', target.N);
+  missing += take(inProg, 'consolidation', target.C);
+  missing += take(poolA, 'revision', target.A);
+  // Places restantes : d'abord ce qui est en acquisition, puis les acquis, puis le nouveau.
+  // On ne remplit pas artificiellement : la séance peut être plus courte au tout début.
+  if (missing) missing = take(inProg, 'consolidation', missing);
+  if (missing) missing = take(poolA, 'revision', missing);
+  if (missing) missing = take(newCandidates(p, all()).filter(id => !planned.some(x => x.notion === id)), 'decouverte', missing);
+  if (missing) take(news, 'decouverte', missing);
 
-  const queue = [];
-  const nq = [...news], rq = [...reviews, ...extra];
-  while (nq.length || rq.length) {
-    if (nq.length) queue.push({ notion: nq.shift(), review: false });
-    if (nq.length) queue.push({ notion: nq.shift(), review: false });
-    if (rq.length) queue.push({ notion: rq.shift(), review: true });
+  // Ordre : diagnostic d'abord, puis alternance des catégories, jamais deux fois la même notion de suite.
+  const head = planned.filter(x => x.why === 'diagnostic');
+  const byWhy = w => planned.filter(x => x.why === w);
+  const lanes = [byWhy('revision'), byWhy('decouverte'), byWhy('consolidation')];
+  const body = [];
+  while (lanes.some(l => l.length)) {
+    for (const l of lanes) {
+      if (!l.length) continue;
+      const prev = body.length ? body[body.length - 1].notion : (done.length ? done[done.length - 1].notion : null);
+      let i = l.findIndex(x => x.notion !== prev);
+      if (i < 0) i = 0;
+      body.push(l.splice(i, 1)[0]);
+    }
   }
-  const items = [];
-  for (const q of queue.slice(0, total)) {
-    const st = stateOf(p, q.notion);
-    if (st === 'acquise' || st === 'arevoir') q.review = true;
-    q.atelier = chooseAtelier(p, q.notion, items);
-    items.push(q);
+  const items = [...head, ...body];
+  const acc = [...done];
+  for (const it of items) {
+    if (!it.atelier) it.atelier = chooseAtelier(p, it.notion, acc);
+    it.review = it.why === 'revision';
+    acc.push(it);
   }
   return items;
 }
 
-// Enregistre le résultat d'une activité et met à jour la notion.
-export function recordActivity(p, item, score, answers, { countRewards = true } = {}) {
+// ---------- Enregistrement d'une activité ----------
+// answers : [{ n, item, ok, tries, aide, v }]. ok = réussi au premier essai (éventuellement avec aide).
+export function recordActivity(p, item, score, answers, { countRewards = true, sid = 'x' } = {}) {
   const t = today();
-  const n = notion(p, item.notion);
-  const success = score >= RULES.successRate;
-  const result = { success, acquired: false, gadget: null, piece: false, lostToReview: false };
+  const ts = Date.now();
+  const result = { success: score >= RULES.successRate, acquired: [], gadgets: [], piece: false };
+  const diag = item.why === 'diagnostic';
+  const recorded = answers.map(a => ({
+    d: t, ts, sid, n: a.n || item.notion, a: item.atelier, item: a.item, ok: !!a.ok, tries: a.tries,
+    ...(a.aide ? { aide: true } : {}), ...(a.v === 'parent' ? { v: 'parent' } : {}), ...(diag ? { diag: true } : {}),
+  }));
+  p.answers.push(...recorded);
+  if (p.answers.length > 8000) p.answers.splice(0, p.answers.length - 8000);
 
-  for (const a of answers) p.answers.push({ d: t, n: a.n || item.notion, a: item.atelier, ok: a.ok, tries: a.tries });
-  if (p.answers.length > 5000) p.answers.splice(0, p.answers.length - 5000);
-
-  n.lastSeen = t;
-  n.lastAtelier = item.atelier;
-  if (n.state === 'jamais') n.state = 'encours';
-
-  if (n.state === 'encours') {
-    if (success) n.wins.push(t);
-    if (score === 1) n.wins.push(t); // sans aucune erreur : compte double, pour ne pas s'attarder sur ce qui est déjà su
-    const days = new Set(n.wins).size;
-    if (n.wins.length >= RULES.acquireSuccesses && days >= RULES.acquireDistinctDays) {
-      setAcquired(n);
-      result.acquired = true;
+  if (!diag) {
+    const n = notion(p, item.notion);
+    if (n.state === 'nonabordee') { n.state = 'decouverte'; n.intro = t; }
+    n.lastAtelier = item.atelier;
+  } else {
+    for (const a of recorded) {
+      const n = notion(p, a.n);
+      if (n.state === 'nonabordee') n.diag = a.ok ? 'ok' : 'ko';
     }
-  } else if (n.state === 'acquise') {
-    if (success) {
-      n.step = Math.min(n.step + 1, RULES.reviewIntervals.length - 1);
-      n.due = today(RULES.reviewIntervals[n.step]);
-    } else {
-      n.state = 'arevoir';
-      n.due = t;
-      result.lostToReview = true;
-    }
-  } else if (n.state === 'arevoir') {
-    if (success) setAcquired(n);
-    else n.due = today(1);
   }
-
-  if (result.acquired) result.gadget = awardGadget(p, item.notion);
-  if (success && countRewards && currentEpisode(p)) {
+  const touched = [...new Set(recorded.map(a => a.n))];
+  if (!diag && !touched.includes(item.notion)) touched.push(item.notion);
+  for (const id of touched) {
+    if (id === 'diagnostic') continue;
+    const n = notion(p, id);
+    if (n.state === 'nonabordee' && !evidence(p, id).length) continue; // échec au diagnostic : rien à évaluer
+    n.lastSeen = t;
+    if (evaluate(p, id, recorded)) {
+      result.acquired.push(id);
+      const g = awardGadget(p, id);
+      if (g) result.gadgets.push(g);
+    }
+  }
+  if (result.success && countRewards && currentEpisode(p)) {
     result.piece = true;
     p.pieces = Math.min(RULES.puzzlePieces, p.pieces + 1);
   }
   return result;
-}
-
-function setAcquired(n) {
-  n.state = 'acquise';
-  n.step = 0;
-  n.due = today(RULES.reviewIntervals[0]);
 }
 
 // Un gadget par notion acquise, jamais repris.
@@ -241,18 +361,15 @@ export function awardGadget(p, notionId) {
 export function setNotionState(p, id, st) {
   const n = notion(p, id);
   if (st === 'acquise') {
-    setAcquired(n);
+    setAcquired(p, id, n);
     awardGadget(p, id);
   } else if (st === 'arevoir') {
-    n.state = 'arevoir';
-    n.due = today();
-  } else if (st === 'encours') {
-    n.state = 'encours';
-    n.wins = [];
-  } else {
-    n.state = 'jamais';
-    n.wins = [];
+    n.state = 'enacquisition';
     n.due = null;
+    n.step = 0;
+  } else {
+    // Remise à zéro : les anciennes réponses ne comptent plus pour cette notion.
+    p.notions[id] = { state: 'nonabordee', since: Date.now() };
   }
 }
 

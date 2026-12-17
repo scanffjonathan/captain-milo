@@ -273,22 +273,47 @@ export const LEVELS = {
   lecture: 'Apprentissage de la lecture (lettres déjà connues)',
 };
 
+// Règles pédagogiques (cahier des charges pédagogique, sections 6.4 et 7). Toutes réglables ici.
 export const RULES = {
-  activitiesPerSession: 5,
+  activitiesPerSession: 5,     // environ 10 minutes, sans coupure
   questionsPerActivity: 6,
-  successRate: 0.8,          // activité réussie à partir de 80 %
-  acquireSuccesses: 3,       // 3 réussites...
-  acquireDistinctDays: 2,    // ...sur au moins 2 jours différents
-  reviewIntervals: [2, 7, 21], // jours
-  reviewShare: 0.3,          // ~30 % de révisions
-  focusSize: 3,              // nombre de notions nouvelles travaillées en même temps
+  successRate: 0.8,            // défi réussi (pièce de puzzle) à partir de 80 %
+  // Répartition cible d'une séance : acquis / en acquisition / nouveau.
+  mix: { acquis: 0.5, encours: 0.3, nouveau: 0.2 },
+  maxNewGP: 1,                 // nouvelles correspondances son-lettre par séance
+  maxNewOther: 1,              // autres nouveautés par séance (groupe de syllabes, compétence)
+  maxPerNotion: 2,             // une même notion au plus 2 fois par séance
+  // Passage à « acquise ».
+  acquireMinItems: 5,          // preuves : items différents (un même item répété dans une séance ne compte qu'une fois)
+  acquireMinSessions: 2,
+  acquireWindow: 10,           // sur les 10 dernières preuves...
+  acquireRate: 0.8,            // ...au moins 80 % réussies du premier coup, sans aide
+  acquireMinAteliers: 2,       // plusieurs types de défis quand la notion en a plusieurs
+  // Passage à « consolidée ».
+  consolidateDays: 7,          // au moins 7 jours après l'acquisition...
+  consolidateItems: 3,         // ...3 nouvelles réussites autonomes
+  // Retour en acquisition : 2 erreurs parmi les 5 dernières preuves.
+  relapseWindow: 5,
+  relapseErrors: 2,
+  reviewIntervals: [1, 3, 7, 14, 30], // jours
+  diagnosticSize: 6,           // sons testés par défi diagnostique
   puzzlePieces: 12,
+};
+
+// États d'une notion.
+export const STATES = {
+  nonabordee: 'Non abordée',
+  decouverte: 'Découverte',
+  enacquisition: 'En acquisition',
+  acquise: 'Acquise',
+  consolidee: 'Consolidée',
 };
 
 export function letterById(id) { return LETTERS.find(l => l.id === id); }
 export function allNotionIds() { return [...LETTERS.map(l => l.id), ...SYLLABLES.map(s => s.id), ...SKILLS.map(s => s.id)]; }
 export function sylById(id) { return SYLLABLES.find(s => s.id === id); }
 export function notionLabel(id) {
+  if (id === 'diagnostic') return 'Sons déjà connus ?';
   const sy = sylById(id);
   if (sy) return `Syllabes ${sy.items.slice(0, 3).map(i => i.text).join(', ')}\u2026`;
   const l = letterById(id);
