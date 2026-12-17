@@ -1,0 +1,197 @@
+// Contenu pédagogique et narratif.
+// Ajouter un mot, une lettre, un épisode ou un gadget = modifier ce fichier,
+// sans toucher au moteur.
+
+// Notions suivies, dans l'ordre de la progression.
+// sound : ce que le parent prononce (le son, jamais le nom de la lettre).
+// upper/lower : formes affichées. words : mots dont le PREMIER SON est la notion.
+export const LETTERS = [
+  // Voyelles
+  { id: 'a', upper: 'A', lower: 'a', sound: '« aaa »', words: ['arbre', 'avion'] },
+  { id: 'i', upper: 'I', lower: 'i', sound: '« iii »', words: ['ile', 'igloo'] },
+  { id: 'o', upper: 'O', lower: 'o', sound: '« ooo »', words: ['os', 'orange'] },
+  { id: 'u', upper: 'U', lower: 'u', sound: '« uuu »', words: ['usine'] },
+  { id: 'e', upper: 'E', lower: 'e', sound: '« eu » (comme dans « le »)', words: [] },
+  { id: 'é', upper: 'É', lower: 'é', sound: '« é »', words: ['etoile', 'epee'] },
+  // Consonnes qu'on peut prolonger
+  { id: 'm', upper: 'M', lower: 'm', sound: '« mmm »', words: ['maison', 'moto', 'main'] },
+  { id: 'l', upper: 'L', lower: 'l', sound: '« lll »', words: ['lune', 'lit'] },
+  { id: 's', upper: 'S', lower: 's', sound: '« sss »', words: ['soleil', 'sapin', 'seau'] },
+  { id: 'f', upper: 'F', lower: 'f', sound: '« fff »', words: ['fleur', 'fusee', 'feu'] },
+  { id: 'r', upper: 'R', lower: 'r', sound: '« rrr »', words: ['robot', 'roue'] },
+  { id: 'n', upper: 'N', lower: 'n', sound: '« nnn »', words: ['nuage', 'nid', 'nez'] },
+  { id: 'v', upper: 'V', lower: 'v', sound: '« vvv »', words: ['velo', 'voiture'] },
+  { id: 'ch', upper: 'CH', lower: 'ch', sound: '« chhh »', words: ['chapeau', 'chaussette'] },
+  { id: 'j', upper: 'J', lower: 'j', sound: '« jjj »', words: ['jupe', 'jus'] },
+  { id: 'z', upper: 'Z', lower: 'z', sound: '« zzz »', words: ['zero'] },
+  // Consonnes brèves
+  { id: 'p', upper: 'P', lower: 'p', sound: '« p » (bref)', words: ['pomme', 'poisson', 'parapluie'] },
+  { id: 't', upper: 'T', lower: 't', sound: '« t » (bref)', words: ['tasse', 'tomate', 'tente'] },
+  { id: 'b', upper: 'B', lower: 'b', sound: '« b » (bref)', words: ['ballon', 'banane', 'bateau'] },
+  { id: 'd', upper: 'D', lower: 'd', sound: '« d » (bref)', words: ['de', 'domino'] },
+  { id: 'c', upper: 'C', lower: 'c', sound: '« k » (bref, comme dans « cadeau »)', words: ['cadeau', 'carotte', 'cle'] },
+  { id: 'g', upper: 'G', lower: 'g', sound: '« g » (bref, comme dans « gâteau »)', words: ['gateau', 'guitare'] },
+  // Lettres rares
+  { id: 'h', upper: 'H', lower: 'h', sound: 'aucun son : « le h ne chante pas »', words: [] },
+  { id: 'k', upper: 'K', lower: 'k', sound: '« k » (bref)', words: ['kiwi'] },
+  { id: 'q', upper: 'Q', lower: 'q', sound: '« k » (bref, comme dans « quille »)', words: ['quille'] },
+  { id: 'w', upper: 'W', lower: 'w', sound: '« w » (comme dans « wagon »)', words: ['wagon'] },
+  { id: 'x', upper: 'X', lower: 'x', sound: '« ks » (comme dans « taxi »)', words: ['xylophone'] },
+  { id: 'y', upper: 'Y', lower: 'y', sound: '« iii » (comme dans « yoyo »)', words: ['yoyo'] },
+];
+
+// Lettres qui se ressemblent : servent de pièges en priorité.
+export const LOOKALIKES = {
+  b: ['d', 'p'], d: ['b', 'p'], p: ['b', 'd'], q: ['p', 'd'],
+  m: ['n'], n: ['m', 'u'], u: ['n', 'v'], v: ['u', 'w'], w: ['v', 'm'],
+  i: ['l', 'j'], l: ['i'], j: ['i'], e: ['é', 'a'], é: ['e'], a: ['o', 'e'], o: ['a', 'c'],
+  c: ['o', 'e'], f: ['t'], t: ['f'], h: ['n'], s: ['z'], z: ['s'], ch: ['c', 'h'],
+  g: ['q'], k: ['h'], x: ['y'], y: ['x', 'v'], r: ['n'],
+};
+
+// Mots illustrés. label : écrit affiché au parent. syl : syllabes orales.
+// countable : utilisable pour « Compte les syllabes » (pas de e muet ambigu).
+export const WORDS = {
+  arbre: { label: 'arbre', syl: 1, countable: false },
+  avion: { label: 'avion', syl: 2, countable: true },
+  ile: { label: 'île', syl: 1, countable: false },
+  igloo: { label: 'igloo', syl: 2, countable: true },
+  os: { label: 'os', syl: 1, countable: true },
+  orange: { label: 'orange', syl: 2, countable: false },
+  usine: { label: 'usine', syl: 2, countable: false },
+  etoile: { label: 'étoile', syl: 2, countable: false },
+  epee: { label: 'épée', syl: 2, countable: true },
+  maison: { label: 'maison', syl: 2, countable: true },
+  moto: { label: 'moto', syl: 2, countable: true },
+  main: { label: 'main', syl: 1, countable: true },
+  lune: { label: 'lune', syl: 1, countable: false },
+  lit: { label: 'lit', syl: 1, countable: true },
+  soleil: { label: 'soleil', syl: 2, countable: true },
+  sapin: { label: 'sapin', syl: 2, countable: true },
+  seau: { label: 'seau', syl: 1, countable: true },
+  fleur: { label: 'fleur', syl: 1, countable: true },
+  fusee: { label: 'fusée', syl: 2, countable: true },
+  feu: { label: 'feu', syl: 1, countable: true },
+  robot: { label: 'robot', syl: 2, countable: true },
+  roue: { label: 'roue', syl: 1, countable: false },
+  nuage: { label: 'nuage', syl: 2, countable: false },
+  nid: { label: 'nid', syl: 1, countable: true },
+  nez: { label: 'nez', syl: 1, countable: true },
+  velo: { label: 'vélo', syl: 2, countable: true },
+  voiture: { label: 'voiture', syl: 2, countable: false },
+  chapeau: { label: 'chapeau', syl: 2, countable: true },
+  chaussette: { label: 'chaussette', syl: 2, countable: false },
+  jupe: { label: 'jupe', syl: 1, countable: false },
+  jus: { label: 'jus (de fruit)', syl: 1, countable: true },
+  zero: { label: 'zéro', syl: 2, countable: true },
+  pomme: { label: 'pomme', syl: 1, countable: false },
+  poisson: { label: 'poisson', syl: 2, countable: true },
+  parapluie: { label: 'parapluie', syl: 3, countable: true },
+  tasse: { label: 'tasse', syl: 1, countable: false },
+  tomate: { label: 'tomate', syl: 2, countable: false },
+  tente: { label: 'tente', syl: 1, countable: false },
+  ballon: { label: 'ballon', syl: 2, countable: true },
+  banane: { label: 'banane', syl: 2, countable: false },
+  bateau: { label: 'bateau', syl: 2, countable: true },
+  de: { label: 'dé', syl: 1, countable: true },
+  domino: { label: 'domino', syl: 3, countable: true },
+  cadeau: { label: 'cadeau', syl: 2, countable: true },
+  carotte: { label: 'carotte', syl: 2, countable: false },
+  cle: { label: 'clé', syl: 1, countable: true },
+  gateau: { label: 'gâteau', syl: 2, countable: true },
+  guitare: { label: 'guitare', syl: 2, countable: false },
+  kiwi: { label: 'kiwi', syl: 2, countable: true },
+  quille: { label: 'quille', syl: 1, countable: false },
+  wagon: { label: 'wagon', syl: 2, countable: true },
+  xylophone: { label: 'xylophone', syl: 3, countable: false },
+  yoyo: { label: 'yoyo', syl: 2, countable: true },
+  radio: { label: 'radio', syl: 3, countable: true },
+};
+
+// Compétences suivies comme des notions.
+export const SKILLS = [
+  { id: 'syllabes', label: 'Compter les syllabes' },
+];
+
+// Les 6 ateliers de la V1.
+export const ATELIERS = {
+  trouve: { label: 'Trouve la lettre', needsWords: false },
+  majmin: { label: 'Majuscule et minuscule', needsWords: false },
+  son: { label: 'Quel son ?', needsWords: false },
+  imageLettre: { label: 'Image → lettre', needsWords: true },
+  lettreImage: { label: 'Lettre → image', needsWords: true },
+  syllabes: { label: 'Compte les syllabes', needsWords: false },
+};
+
+// Épisodes. puzzleImage : chemin d'une image (ChatGPT) ; si absente, le dessin vectoriel est utilisé.
+export const EPISODES = [
+  {
+    id: 'ep1',
+    title: 'La grande panne',
+    intro: [
+      'Catastrophe ! Le Docteur Panne a coupé l\u2019électricité de toute la ville.',
+      'Les maisons sont dans le noir et les robots sont en panne.',
+      'Captain Milo, à toi de jouer : rallume la ville !',
+    ],
+    victory: 'Bravo ! Captain Milo a rallumé la ville. Le Docteur Panne s\u2019est enfui\u2026 pour l\u2019instant !',
+    puzzleImage: null, // ex. 'img/puzzle-ep1.jpg'
+    scene: 'ep1',
+  },
+];
+
+// Gadgets, distribués dans cet ordre, un par notion acquise.
+// slot : tete, main, bras (main gauche), costume, dos, ceinture.
+export const GADGETS = [
+  { id: 'epee', label: 'Épée', slot: 'main' },
+  { id: 'cos-orange', label: 'Costume orange', slot: 'costume', color: '#f08a24' },
+  { id: 'bandana-rouge', label: 'Bandana rouge', slot: 'tete', color: '#d93b3b' },
+  { id: 'pistolet', label: 'Pistolet laser', slot: 'main' },
+  { id: 'chapeau-cowboy', label: 'Chapeau de cowboy', slot: 'tete' },
+  { id: 'cape-jaune', label: 'Cape jaune', slot: 'dos', color: '#f5c518' },
+  { id: 'bouclier', label: 'Bouclier', slot: 'bras' },
+  { id: 'cos-violet', label: 'Costume violet', slot: 'costume', color: '#7b4fc9' },
+  { id: 'casque-pilote', label: 'Casque de pilote', slot: 'tete' },
+  { id: 'reacteur', label: 'Réacteur dorsal', slot: 'dos' },
+  { id: 'lasso', label: 'Lasso', slot: 'main' },
+  { id: 'ceinture-outils', label: 'Ceinture à outils', slot: 'ceinture' },
+  { id: 'lunettes', label: 'Lunettes de vision', slot: 'tete' },
+  { id: 'cos-noir', label: 'Costume noir', slot: 'costume', color: '#2b2d3a' },
+  { id: 'marteau', label: 'Marteau', slot: 'main' },
+  { id: 'ailes', label: 'Ailes', slot: 'dos' },
+  { id: 'chapeau-pirate', label: 'Chapeau de pirate', slot: 'tete' },
+  { id: 'bouclier-etoile', label: 'Bouclier étoile', slot: 'bras' },
+  { id: 'cos-argent', label: 'Costume argent', slot: 'costume', color: '#9aa7b5' },
+  { id: 'lampe', label: 'Lampe torche', slot: 'main' },
+  { id: 'couronne', label: 'Couronne', slot: 'tete' },
+  { id: 'cape-verte', label: 'Cape verte', slot: 'dos', color: '#2fa36b' },
+  { id: 'bandana-bleu', label: 'Bandana bleu', slot: 'tete', color: '#2f6fd6' },
+  { id: 'baguette', label: 'Bâton lumineux', slot: 'main' },
+  { id: 'cos-jaune', label: 'Costume jaune', slot: 'costume', color: '#e8b70f' },
+  { id: 'ceinture-or', label: 'Ceinture dorée', slot: 'ceinture' },
+  { id: 'casquette', label: 'Casquette', slot: 'tete' },
+  { id: 'sac-dos', label: 'Sac à dos', slot: 'dos' },
+  { id: 'cos-rouge', label: 'Costume rouge', slot: 'costume', color: '#c8323a' },
+  { id: 'trident', label: 'Trident', slot: 'main' },
+];
+
+// Réglages pédagogiques.
+export const RULES = {
+  activitiesPerSession: 5,
+  questionsPerActivity: 6,
+  successRate: 0.8,          // activité réussie à partir de 80 %
+  acquireSuccesses: 3,       // 3 réussites...
+  acquireDistinctDays: 2,    // ...sur au moins 2 jours différents
+  reviewIntervals: [2, 7, 21], // jours
+  reviewShare: 0.3,          // ~30 % de révisions
+  focusSize: 2,              // nombre de notions nouvelles travaillées en même temps
+  puzzlePieces: 12,
+};
+
+export function letterById(id) { return LETTERS.find(l => l.id === id); }
+export function allNotionIds() { return [...LETTERS.map(l => l.id), ...SKILLS.map(s => s.id)]; }
+export function notionLabel(id) {
+  const l = letterById(id);
+  if (l) return `${l.upper} ${l.lower}`;
+  const s = SKILLS.find(s => s.id === id);
+  return s ? s.label : id;
+}
